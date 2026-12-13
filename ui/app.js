@@ -299,6 +299,7 @@ const quickStart = {
   live: localStorage.getItem('kadr-quick-live') === 'yes',
 };
 const preparingOutput = new Set();
+let choosingFolder = false;
 function setQuickStart(kind, enabled) {
   localStorage.setItem('kadr-quick-' + kind, enabled ? 'yes' : 'no');
   quickStart[kind] = enabled;
@@ -329,6 +330,7 @@ function save() {
   try {
     localStorage.setItem(storageKey, JSON.stringify(project));
     if (project.recording.globalKeys.length || registered.size) syncKeys();
+    return true;
   } catch (error) {
     message(kFmt`Не удалось сохранить коллекцию. ${error.message}`, true);
   }
@@ -2997,10 +2999,11 @@ bindContextMenu($('stream'), $('stream'), point => {
 
 // Only the two local buttons can skip a confirmation. Remote and hotkey calls keep the dialog.
 async function outputButton(kind, action, output) {
-  if (preparingOutput.has(kind)) return;
+  if (preparingOutput.has(kind) || (kind === 'record' && choosingFolder)) return;
   if (output.phase !== 'idle' || !quickStart[kind]) return action();
   const button = $(kind === 'live' ? 'stream' : 'record');
   preparingOutput.add(kind);
+  if (kind === 'record') syncRecordFolder();
   syncQuickSize();
   button.disabled = true;
   const caption = button.textContent;
@@ -3012,6 +3015,7 @@ async function outputButton(kind, action, output) {
     throw error;
   } finally {
     preparingOutput.delete(kind);
+    if (kind === 'record') syncRecordFolder();
     syncQuickSize();
     if (output.phase === 'idle') {
       button.textContent = caption;
@@ -3108,6 +3112,7 @@ function updateRecordControls() {
   updateSettingsAccess();
   const active = ['recording', 'paused'].includes(recorder.phase);
   const button = $('record');
+  syncRecordFolder();
   const count = stageCanvases(selected()).length;
   button.disabled = preparingOutput.has('record') || ['starting', 'saving'].includes(recorder.phase) || (recorder.phase === 'idle' && !count);
   button.title = count ? '' : kText('Включите хотя бы один холст на этом этапе.');
@@ -3289,6 +3294,51 @@ function prepareStageRecording(scene, stage) {
   };
 }
 
+function syncRecordFolder() {
+  const button = $('record-folder');
+  if (!button.firstChild) button.append(symbol('folder'));
+  button.hidden = recorder.phase !== 'idle';
+  button.disabled = choosingFolder || preparingOutput.has('record');
+  button.title = [kText('Выбрать папку'), project.recording.directory].filter(Boolean).join('\n');
+}
+
+function validateRecordFolder(folder) {
+  if (folder.length > 1000 || !/^[A-Z]:[\\/]/i.test(folder) || /[:*?"<>|]/.test(folder.slice(2))) {
+    throw Error(kText('Укажите полный путь к локальной папке, например D:\\Видео.'));
+  }
+}
+
+async function chooseRecordFolder() {
+  if (choosingFolder || preparingOutput.has('record') || recorder.phase !== 'idle') return;
+  const recording = project.recording;
+  const apply = folder => {
+    if (!folder || project.recording !== recording || recorder.phase !== 'idle') return;
+    validateRecordFolder(folder);
+    const previous = recording.directory;
+    recording.directory = folder;
+    if (save()) message(kText('Папка сохранения') + ' · ' + folder);
+    else recording.directory = previous;
+    syncRecordFolder();
+  };
+  if (!window.kadrDesktop) {
+    const directory = input('text', recording.directory);
+    directory.required = true;
+    directory.maxLength = 1000;
+    openDialog(kText('Папка записи'), recordingFolderField(directory),
+      () => apply(directory.value.trim()), kText('Выбрать папку'));
+    return;
+  }
+  choosingFolder = true;
+  syncRecordFolder();
+  try {
+    apply(await window.kadrDesktop.selectDirectory(recording.directory));
+  } finally {
+    choosingFolder = false;
+    syncRecordFolder();
+    $('record-folder').focus();
+  }
+}
+
 function recordingFolderField(directory) {
   const path = element('div', 'record-directory');
   const browse = element('button', '', kText('Обзор…'));
@@ -3365,6 +3415,7 @@ function recordingFolderField(directory) {
 }
 
 async function record(direct = false) {
+  if (choosingFolder) return;
   if (!audioDevices) return setupAudio();
   if (!direct && preparingOutput.has('record')) return;
   if (['recording', 'paused'].includes(recorder.phase)) return recorder.stop();
@@ -3469,7 +3520,7 @@ async function record(direct = false) {
     element('p', 'settings-note', kText('В выбранной папке появится отдельная папка сеанса.'))], async () => {
     await preparing;
     const folder = directory.value.trim();
-    if (!/^[A-Z]:[\\/]/i.test(folder) || /[:*?"<>|]/.test(folder.slice(2))) throw Error(kText('Укажите полный путь к локальной папке, например D:\\Видео.'));
+    validateRecordFolder(folder);
     if (refreshAudio() && !consent.checked) throw Error(kText('Проверьте звук или подтвердите запись с текущими назначениями.'));
     launch(folder);
     setQuickStart('record', quick.checked);
@@ -4122,6 +4173,7 @@ const actions = {
     }, kText('Применить'), true);
   },
   record: () => outputButton('record', record, recorder), stream: () => outputButton('live', stream, streamer),
+  'record-folder': chooseRecordFolder,
   'stream-settings': () => settings('stream'), pause: () => recorder.togglePause(), studio: toggleStudio, settings: () => settings(),
   'twitch-broadcast': editTwitchBroadcast,
   'broadcast-panel': async () => {

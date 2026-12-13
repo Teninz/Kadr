@@ -1,6 +1,6 @@
 {
   "name": "obs-workbench",
-  "version": "0.32.0",
+  "version": "0.32.1",
   "description": "Кадр — студия записи экрана и сцен для Windows",
   "author": "Кадр",
   "private": true,

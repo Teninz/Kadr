@@ -1446,6 +1446,12 @@ body { height: 100dvh; min-height: 0; grid-template-rows: 40px minmax(0,1fr) 32p
 }
 #capture-state[data-phase=idle] { color: var(--muted); background: transparent; padding-right: 0; }
 .record-actions { grid-column: 1 / -1; display: flex; gap: 5px; }
+.controls .record-actions #record-folder {
+  display: grid; place-items: center; flex: 0 0 29px; padding: 0;
+  color: var(--selected); background: var(--focus); border-color: transparent;
+}
+.controls .record-actions #record-folder:hover:not(:disabled) { border-color: currentColor; }
+.record-actions #record-folder svg { width: 16px; height: 16px; }
 .record-actions #record { flex: 1; min-height: 33px; color: var(--armed-ink); background: var(--armed-surface); border-color: transparent; }
 .record-actions #record:hover:not(:disabled) { background: var(--record); color: white; }
 .record-actions #record:hover:not(:disabled)::before { color: white; }
