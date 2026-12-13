@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Кадр 0.23.0</title>
+  <link rel="icon" type="image/png" href="/assets/kadr.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/kadr.css">
+  <link rel="stylesheet" href="/audio-routing.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="wordmark"><img src="/assets/kadr.png" width="36" height="36" alt=""><strong>Кадр</strong></div>
+    <nav class="menubar" aria-label="Меню приложения">
+      <button data-menu="file" data-tone="general">Проект</button><button data-menu="edit" data-tone="video">Правка</button>
+      <button data-menu="view" data-tone="network">Вид</button><button data-menu="collection" data-tone="output">Сцены</button>
+      <button data-menu="help" data-tone="scan">Справка</button>
+    </nav>
+    <button type="button" id="quick-history" data-action="history" title="История записей" aria-label="История записей"><span>История записей</span></button>
+    <button type="button" class="theme-switch" id="theme-switch" data-action="toggle-theme"><span class="theme-symbol" aria-hidden="true"></span><span id="theme-label"></span></button>
+  </header>
+  <main>
+    <section class="dock scenes" data-dock="scenes" aria-labelledby="scenes-title">
+      <h2 id="scenes-title">Сцены</h2>
+      <div id="scenes" class="item-list" aria-label="Список сцен"></div>
+      <div class="toolbar" id="scene-tools" aria-label="Действия со сценами"></div>
+    </section>
+    <section id="stage" class="stage" aria-label="Предпросмотр сцены">
+      <div class="stage-routing">
+        <div class="route-scene"><span>Сцена</span><strong id="routing-scene"></strong></div>
+        <div class="route-stage"><label for="stage-select">Этап</label><select id="stage-select" aria-label="Этап сцены"></select></div>
+        <button id="add-stage" type="button" aria-label="Добавить этап" title="Добавить этап">+</button>
+        <button id="stage-options" type="button" aria-label="Действия с этапом" aria-haspopup="menu" title="Действия с этапом">⋯</button>
+      </div>
+      <div class="stage-head"><div id="canvas-tabs" role="group" aria-label="Предпросмотр и запись холстов"></div>
+        <button id="canvas-list" type="button" aria-haspopup="menu" title="Все холсты" aria-label="Все холсты" hidden></button>
+        <button id="add-canvas" data-action="add-canvas" title="Добавить отдельный холст записи" aria-label="Добавить холст">+</button>
+        <button id="canvas-options" type="button" title="Настройки активного холста" aria-label="Настройки активного холста" aria-haspopup="menu">⋯</button>
+      </div>
+      <div class="stage-meta"><span id="routing-record-summary" role="status"></span><span id="preview-format"></span>
+        <button id="canvas-background" type="button" aria-haspopup="menu" title="Цвет подложки активного холста"><span class="background-swatch" aria-hidden="true"></span>Фон</button>
+        <button id="canvas-record-drawings" type="button" aria-pressed="false" title="Записывать рисунки, нанесённые на любом холсте">Рисунки в запись</button>
+        <button id="drawing-toggle" class="drawing-icon" type="button" aria-label="Рисовать на холсте" aria-pressed="false" aria-controls="drawing-bar" title="Рисовать на холсте"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 11-11a2.8 2.8 0 0 1 4 4L8 20l-5 1zM13 7l4 4"/></svg></button>
+      </div>
+      <div id="drawing-bar" aria-label="Инструменты рисования" hidden>
+        <div class="drawing-group" role="group" aria-label="Инструмент">
+          <button type="button" class="drawing-icon" data-ink-tool="brush" aria-label="Кисть" title="Кисть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 7.8-9.8a1.5 1.5 0 0 1 2.2 2L11.8 16M10 14a3.1 3.1 0 0 0-4.6 3c0 1.5-1 2.3-2.4 2.6 4.4 1.5 8.3.2 8.8-3.6z"/></svg></button>
+          <button type="button" class="drawing-icon" data-ink-tool="arrow" aria-label="Стрелка" title="Стрелка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M10 5h9v9"/></svg></button>
+          <button type="button" class="drawing-icon" data-ink-tool="oval" aria-label="Круг или овал" title="Круг или овал. Удерживайте Shift для круга"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="7.5" ry="6"/></svg></button>
+        </div>
+        <div class="drawing-group drawing-colors" role="group" aria-label="Цвет">
+          <button type="button" data-ink-color="#ff677e" style="--ink-swatch:#ff677e" aria-label="Розовый" title="Розовый"></button>
+          <button type="button" data-ink-color="#ffd66b" style="--ink-swatch:#ffd66b" aria-label="Жёлтый" title="Жёлтый"></button>
+          <button type="button" data-ink-color="#71dfbd" style="--ink-swatch:#71dfbd" aria-label="Мятный" title="Мятный"></button>
+          <button type="button" data-ink-color="#83afff" style="--ink-swatch:#83afff" aria-label="Голубой" title="Голубой"></button>
+          <button type="button" data-ink-color="#ffffff" style="--ink-swatch:#ffffff" aria-label="Белый" title="Белый"></button>
+          <input id="drawing-color" type="color" value="#ff677e" aria-label="Свой цвет" title="Свой цвет">
+        </div>
+        <select id="drawing-size" aria-label="Толщина линии" title="Толщина линии"><option value="3">3 px</option><option value="6" selected>6 px</option><option value="12">12 px</option><option value="22">22 px</option></select>
+        <div class="drawing-group drawing-actions">
+          <button id="drawing-temporary" type="button" aria-pressed="false" title="Каждый участок линии начинает бледнеть через 3 секунды и исчезает через 5">Временные</button>
+          <button id="drawing-undo" type="button" class="drawing-icon" aria-label="Отменить рисунок" title="Отменить рисунок (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6-4 4 4 4M5 10h9a4 4 0 1 1 0 8h-2"/></svg></button>
+          <button id="drawing-layers-toggle" type="button" aria-expanded="false" aria-controls="drawing-layers" title="Слои рисунка">Слои</button>
+        </div>
+      </div>
+      <div class="stage-views">
+        <div class="view"><h2 id="preview-label" hidden><span id="preview-title">Предпросмотр</span><button type="button" id="discard-draft" data-action="discard-draft" hidden>Сбросить</button></h2>
+          <div class="surface" id="surface">
+            <canvas id="preview" tabindex="-1" aria-label="Холст предпросмотра"></canvas>
+            <div class="canvas-guide vertical" id="guide-x" aria-hidden="true" hidden></div>
+            <div class="canvas-guide horizontal" id="guide-y" aria-hidden="true" hidden></div>
+            <div id="outline" hidden>
+              <span data-resize="nw"></span><span data-resize="n"></span><span data-resize="ne"></span>
+              <span data-resize="w"></span><span data-resize="e"></span>
+              <span data-resize="sw"></span><span data-resize="s"></span><span id="resize" data-resize="se"></span>
+            </div>
+            <div id="guide-label" aria-hidden="true" hidden></div>
+          </div>
+        </div>
+        <div class="view program" id="program-view" hidden><h2 id="program-label">Программа</h2><div class="surface"><canvas id="program"></canvas></div></div>
+      </div>
+      <section id="drawing-layers" aria-labelledby="drawing-layers-title" hidden>
+        <div class="drawing-layer-heading"><h3 id="drawing-layers-title">Слои рисунка</h3><button id="drawing-layers-close" aria-label="Закрыть слои рисунка" type="button">×</button></div>
+        <div id="drawing-layer-list" aria-label="Список слоёв рисунка"></div>
+        <div class="drawing-layer-actions"><button id="drawing-add" type="button">+ Слой</button><button id="drawing-delete" type="button" disabled>Удалить отмеченные</button></div>
+      </section>
+    </section>
+    <div class="preview-tools" aria-label="Инструменты холста">
+      <button id="quick-add" type="button"></button>
+      <div id="selection-actions" hidden><strong id="selection-count"></strong><button data-action="layer-group" title="Сгруппировать (Ctrl+G)">Группа</button><button data-action="layer-ungroup" title="Разгруппировать (Ctrl+Shift+G)">Разобрать</button></div>
+      <span id="source-actions"><button data-action="properties">Свойства</button><button data-action="transform">Трансформация</button><button id="align-source" aria-haspopup="menu">Выровнять</button><button data-action="fit">Вписать в холст</button><select id="resize-mode" aria-label="Изменение размера источника" title="Изменение размера источника"><option value="fit">Пропорционально</option><option value="stretch">Растянуть по рамке</option></select></span>
+      <button id="snap-toggle" data-action="toggle-snap" aria-pressed="true" title="Привязки при перемещении и изменении размера. Удерживайте Ctrl, чтобы временно их отключить.">Привязки</button>
+      <button id="outline-toggle" data-action="toggle-outline" aria-pressed="true" title="Показать или скрыть рамку активного источника">Рамка</button>
+      <button id="more-preview-tools" type="button" aria-haspopup="menu" aria-label="Дополнительные инструменты холста">Ещё</button>
+    </div>
+    <section class="dock sources" data-dock="sources" aria-labelledby="sources-title"><h2 id="sources-title">Источники</h2>
+      <div id="sources" class="item-list" aria-label="Список источников"></div>
+      <div class="toolbar" id="source-tools" aria-label="Действия с источниками"></div>
+    </section>
+    <section class="dock mixer" data-dock="mixer" aria-labelledby="mixer-title"><h2 id="mixer-title">Микшер звука</h2>
+      <div id="mixer" class="item-list" aria-label="Аудиоканалы"></div>
+      <div class="toolbar mixer-tools"><button class="icon" title="Добавить источник звука" data-action="add-audio">+</button><button data-action="audio-routing" title="Эфир, архив Twitch, прослушивание и дорожки записи">Маршруты</button><button data-action="audio-properties" title="Громкость, баланс, моно и синхронизация">Свойства</button></div>
+    </section>
+    <section class="dock twitch-chat" data-dock="chat" aria-labelledby="twitch-chat-title" hidden>
+      <h2 id="twitch-chat-title">Чат эфира</h2>
+      <div id="twitch-chat-panel"></div>
+    </section>
+    <section class="dock transitions" data-dock="transitions" aria-labelledby="transition-title"><h2 id="transition-title">Переходы между сценами</h2>
+      <div class="panel-content"><label class="sr-only" for="transition">Тип перехода</label><select id="transition"></select>
+        <label class="field split">Длительность <span class="unit"><input id="duration" type="number" min="50" max="5000" step="50" value="300"> мс</span></label>
+        <button data-action="transition-editor">Библиотека…</button><button data-action="transition" id="transition-now" hidden>Переход</button>
+      </div>
+    </section>
+    <section class="dock controls" data-dock="controls" aria-labelledby="control-title"><div class="record-heading"><h2 id="control-title">Управление</h2><span id="capture-state"></span></div>
+      <div class="panel-content"><div class="stream-buttons"><button type="button" data-action="stream" id="stream">Начать трансляцию</button>
+        <button type="button" id="twitch-info" data-action="twitch-broadcast" title="Twitch · название, категория и теги" aria-label="Данные эфира Twitch" hidden><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 16 16"><path d="M3 11l1-3 7-7 3 3-7 7-4 1z M9 3l3 3 M2 14h12"/></svg><span>Данные эфира</span></button>
+        </div>
+        <span id="stream-state" hidden></span>
+        <div class="record-actions"><button data-action="record" id="record">Начать запись</button>
+        <button data-action="pause" id="pause" hidden>Приостановить запись</button></div>
+        <button data-action="parallel-settings" id="parallel-settings">Параллельная запись</button>
+        <button data-action="studio" id="studio" aria-pressed="false" title="Режим студии">Студия</button>
+        <button data-action="settings">Настройки</button>
+      </div>
+    </section>
+  </main>
+  <footer><span id="status" role="status">Загрузка… Если сообщение остаётся, перезапустите «Кадр».</span>
+    <span id="take-links" hidden><button data-action="recording-result">Подробности</button><button id="take-folder">Открыть папку</button></span>
+    <span class="stat" id="load-warning" role="status" hidden></span><span class="stat" id="clock"><i id="record-light"></i><span id="timer">00:00:00</span></span><span class="stat" id="fps"></span><span class="stat" id="load-data"></span><button data-action="toggle-load" id="toggle-load" class="stat" aria-label="Показать или скрыть нагрузку">Нагрузка</button></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title"><form id="dialog-form">
+    <div class="dialog-heading"><h2 id="dialog-title"></h2><button type="button" class="close-button" id="dialog-close" aria-label="Закрыть окно" title="Закрыть (Esc)">×</button></div><div id="dialog-fields"></div><p id="dialog-error" role="alert" hidden></p>
+    <div class="dialog-actions"><button type="button" data-action="cancel">Отмена</button><button class="primary" id="dialog-submit" type="submit">OK</button></div>
+  </form></dialog>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-heading"><h2 id="settings-title">Настройки</h2><button id="settings-close" class="close-button" type="button" aria-label="Закрыть настройки" title="Закрыть настройки">×</button></div>
+    <div class="settings-shell">
+      <nav id="settings-nav" aria-label="Разделы настроек"></nav>
+      <section id="settings-body" aria-label="Параметры"></section>
+    </div>
+    <p id="settings-alert" role="alert" hidden></p>
+    <div class="dialog-actions"><button type="button" id="settings-cancel">Отмена</button><button type="button" class="primary" id="settings-apply">OK</button></div>
+  </dialog>
+  <div id="popup" class="popup" role="menu" hidden></div>
+  <div id="view-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+  <input type="file" id="import" accept="application/json,.json,.kadr" hidden>
+</body>
+</html>

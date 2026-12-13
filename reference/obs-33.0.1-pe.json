@@ -1,0 +1,923 @@
+{
+  "reference": "OBS Studio 33.0.1 Windows x64",
+  "parser": "REA 6.9.0 src/native/pe/PeImportParser.ts",
+  "scope": "PE import and delay-load tables",
+  "files": [
+    {
+      "file": "bin/64bit/obs64.exe",
+      "sha256": "e5a7b88e8f3365a814e43c33c4b4ead7b275f45e58c4e4d2716a8523894c6e00",
+      "bytes": 5706000,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 31,
+        "imports": 3651,
+        "delay_imports": 0
+      },
+      "imports": [
+        "libcurl.dll",
+        "avcodec-62.dll",
+        "avformat-62.dll",
+        "obs.dll",
+        "obs-frontend-api.dll",
+        "Qt6Widgets.dll",
+        "Qt6Svg.dll",
+        "Qt6Xml.dll",
+        "Qt6Network.dll",
+        "w32-pthreads.dll",
+        "Qt6Gui.dll",
+        "dxgi.dll",
+        "Qt6Core.dll",
+        "SHELL32.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "ole32.dll",
+        "ADVAPI32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "bin/64bit/obs.dll",
+      "sha256": "34d3213b1ed9386cb0c2072fafb8946b2fced699f22219c496fcaba5bf1de6bb",
+      "bytes": 1185040,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 29,
+        "imports": 278,
+        "delay_imports": 0
+      },
+      "imports": [
+        "avcodec-62.dll",
+        "avformat-62.dll",
+        "avutil-60.dll",
+        "swscale-9.dll",
+        "swresample-6.dll",
+        "zlib.dll",
+        "AVRT.dll",
+        "dwmapi.dll",
+        "dxgi.dll",
+        "WINMM.dll",
+        "RPCRT4.dll",
+        "w32-pthreads.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "SHELL32.dll",
+        "ole32.dll",
+        "OLEAUT32.dll",
+        "ADVAPI32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "bin/64bit/libobs-d3d11.dll",
+      "sha256": "72ee4f3ea83cf6dea58477dc53f96e42c9bfc1b8c459cd8d24f1f60fbab170f1",
+      "bytes": 200464,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 20,
+        "imports": 169,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "d3d9.dll",
+        "d3d11.dll",
+        "D3DCOMPILER_47.dll",
+        "dxgi.dll",
+        "api-ms-win-shcore-scaling-l1-1-1.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "GDI32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/aja/aja.dll",
+      "sha256": "d4097d936ba4579e863dad16ad2df8bb185047934f2411cf8c37b5b792d3391a",
+      "bytes": 2368272,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 23,
+        "imports": 305,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "NETAPI32.dll",
+        "SETUPAPI.dll",
+        "SHLWAPI.dll",
+        "WS2_32.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "SHELL32.dll",
+        "ole32.dll",
+        "OLEAUT32.dll",
+        "ADVAPI32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/aja-output-ui/aja-output-ui.dll",
+      "sha256": "956318ac36c58d886f6ec422803aaaf50bb5c72c31905bf50e001dd949964bd8",
+      "bytes": 2170128,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 27,
+        "imports": 1338,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "obs-frontend-api.dll",
+        "Qt6Widgets.dll",
+        "NETAPI32.dll",
+        "SETUPAPI.dll",
+        "SHLWAPI.dll",
+        "WS2_32.dll",
+        "Qt6Gui.dll",
+        "Qt6Core.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "SHELL32.dll",
+        "ole32.dll",
+        "OLEAUT32.dll",
+        "ADVAPI32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/coreaudio-encoder/coreaudio-encoder.dll",
+      "sha256": "f1de7dc48da5bed0df025afa7fc4ddf3b9ae0ac3f8d8797134f0508f8df3b21d",
+      "bytes": 64784,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 10,
+        "imports": 65,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "KERNEL32.dll",
+        "SHELL32.dll",
+        "ole32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/decklink/decklink.dll",
+      "sha256": "2f5debd600eeb597720ed64a083bf966066e90b5156cade37a57bd28567245d1",
+      "bytes": 78608,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 10,
+        "imports": 126,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "ole32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/decklink-captions/decklink-captions.dll",
+      "sha256": "1cceb6a319e410a7fd58c5bf13cb8bea91aa54212f807f1f5cc7df22ece9b047",
+      "bytes": 54544,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 12,
+        "imports": 305,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs-frontend-api.dll",
+        "obs.dll",
+        "Qt6Widgets.dll",
+        "Qt6Gui.dll",
+        "Qt6Core.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/decklink-output-ui/decklink-output-ui.dll",
+      "sha256": "6c1e64845e7e5e1e7966b703aeca830746410387d346ec3f95c569e19c65c459",
+      "bytes": 220432,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 13,
+        "imports": 1116,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "obs-frontend-api.dll",
+        "Qt6Widgets.dll",
+        "Qt6Gui.dll",
+        "Qt6Core.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/frontend-tools/frontend-tools.dll",
+      "sha256": "ab8ded2ee650e435fc7def245224798417736277bf4dd1938ecc500437ef2faf",
+      "bytes": 394000,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 18,
+        "imports": 1310,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs-frontend-api.dll",
+        "obs.dll",
+        "Qt6Widgets.dll",
+        "obs-scripting.dll",
+        "Qt6Gui.dll",
+        "Qt6Core.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "ole32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/image-source/image-source.dll",
+      "sha256": "50bd922cf58557eca7a6e455cf27fddba1adc02844124e9e5b7f04752a81ec28",
+      "bytes": 58640,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 9,
+        "imports": 145,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/nv-filters/nv-filters.dll",
+      "sha256": "aec2b56a537f4f41131a831d1d846224abb349c2e4d2420b3e174105c8a81352",
+      "bytes": 64272,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 7,
+        "imports": 121,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "KERNEL32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-browser/obs-browser.dll",
+      "sha256": "fd4c84bc3859bf5305486f7ce8a0e253f86b3e67c3c43c66703e5e9b80b05f80",
+      "bytes": 1078032,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 10,
+        "imports": 514,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "obs-frontend-api.dll",
+        "libcef.dll",
+        "dxgi.dll",
+        "WS2_32.dll",
+        "Qt6Widgets.dll",
+        "Qt6Gui.dll",
+        "Qt6Core.dll",
+        "KERNEL32.dll",
+        "USER32.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-ffmpeg/obs-ffmpeg.dll",
+      "sha256": "49290e76ff82a9b494a7c31b07988c878a6041a7ec29cda3dd97271575fc3c7a",
+      "bytes": 288016,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 23,
+        "imports": 416,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "avcodec-62.dll",
+        "avformat-62.dll",
+        "avdevice-62.dll",
+        "avutil-60.dll",
+        "swscale-9.dll",
+        "w32-pthreads.dll",
+        "WS2_32.dll",
+        "librist.dll",
+        "srt.dll",
+        "KERNEL32.dll",
+        "ole32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140.dll",
+        "VCRUNTIME140_1.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-filters/obs-filters.dll",
+      "sha256": "943bd20e5c5f384bf5d991ee43aaf5ec2b72a4135fa6ae53ff46ef90b8b54273",
+      "bytes": 303888,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 9,
+        "imports": 185,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-nvenc/obs-nvenc.dll",
+      "sha256": "55776e0e638613228f7e63a3dd5a8bfa181476f376d4fc7fe7b255e89e0fa653",
+      "bytes": 74000,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 8,
+        "imports": 102,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "KERNEL32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-outputs/obs-outputs.dll",
+      "sha256": "bec9d3104e179dcfe0c7284a7bf64fca1b885a3330a1716c34042e3b6b5d24ae",
+      "bytes": 899344,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 17,
+        "imports": 242,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "CRYPT32.dll",
+        "IPHLPAPI.DLL",
+        "WINMM.dll",
+        "WS2_32.dll",
+        "bcrypt.dll",
+        "KERNEL32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-qsv11/obs-qsv11.dll",
+      "sha256": "626d247c9af006fd9fe9cead656beb925f7586e582e9ad02b95945c6f8a7614f",
+      "bytes": 345360,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 15,
+        "imports": 235,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "d3d11.dll",
+        "dxgi.dll",
+        "w32-pthreads.dll",
+        "KERNEL32.dll",
+        "ole32.dll",
+        "ADVAPI32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-text/obs-text.dll",
+      "sha256": "371068a24c11e720348492e09247bf4101558909c4ebf6585e1a1925a43fb308",
+      "bytes": 60176,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 11,
+        "imports": 161,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "gdiplus.dll",
+        "GDI32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-transitions/obs-transitions.dll",
+      "sha256": "55a440f5c783c3b24be7ac3b9ebc66fc31d3cda2351293016be9ebb6e2ecc631",
+      "bytes": 47376,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 6,
+        "imports": 135,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-vst/obs-vst.dll",
+      "sha256": "7a79d8e6e6ab0841ca8e0d3b2b56dfe3965deae65665b7c84ba7187abe3237e4",
+      "bytes": 63248,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 12,
+        "imports": 219,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "Qt6Widgets.dll",
+        "Qt6Gui.dll",
+        "Qt6Core.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-webrtc/obs-webrtc.dll",
+      "sha256": "f5db556b9bfd1b905868fc09218a0adee10aae2083c545b2f9801bffd85bb248",
+      "bytes": 119056,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 12,
+        "imports": 192,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "datachannel.dll",
+        "libcurl.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-websocket/obs-websocket.dll",
+      "sha256": "70b2a961c86466151b79a9965b047c2c54e38e42cb6e30b0e7ddf861913fecab",
+      "bytes": 1228560,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 21,
+        "imports": 1237,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "obs-frontend-api.dll",
+        "Qt6Core.dll",
+        "Qt6Widgets.dll",
+        "Qt6Network.dll",
+        "Qt6Gui.dll",
+        "WS2_32.dll",
+        "KERNEL32.dll",
+        "MSVCP140.dll",
+        "MSWSOCK.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/obs-x264/obs-x264.dll",
+      "sha256": "811205e4aa2d4943101296510bddc746f0bba1d6e2a5dab2af30ab343e17375c",
+      "bytes": 35088,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 7,
+        "imports": 72,
+        "delay_imports": 0
+      },
+      "imports": [
+        "libx264-164.dll",
+        "obs.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/rtmp-services/rtmp-services.dll",
+      "sha256": "b6f4473c28f9fc792473469d0b3c9abc320b75013cd1d721aeb1783dda8e3de3",
+      "bytes": 89360,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 11,
+        "imports": 123,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "libcurl.dll",
+        "KERNEL32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/text-freetype2/text-freetype2.dll",
+      "sha256": "2d837b7d7d8f6977dd62693dc11950226691053ca389ce523050c579558aaaa7",
+      "bytes": 653584,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 11,
+        "imports": 148,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "KERNEL32.dll",
+        "SHELL32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/vlc-video/vlc-video.dll",
+      "sha256": "8674c3e4be5017f67aaaa675fe6c9d09a8aec31c8d8e1c984c71fd70814ad771",
+      "bytes": 44816,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 8,
+        "imports": 102,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "ADVAPI32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-string-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/win-capture/win-capture.dll",
+      "sha256": "f63419eb4380f0469921b1e6b22dad86b97acf232883dac815a4758036269a4f",
+      "bytes": 139536,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 16,
+        "imports": 321,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "w32-pthreads.dll",
+        "libcurl.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "GDI32.dll",
+        "SHELL32.dll",
+        "ADVAPI32.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/win-dshow/win-dshow.dll",
+      "sha256": "8d82af966bbb5c63ebb6f38ccc851d5590411a1f0d211832491d97084d8e893b",
+      "bytes": 212240,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 18,
+        "imports": 221,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "avcodec-62.dll",
+        "avutil-60.dll",
+        "WINMM.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "ole32.dll",
+        "OLEAUT32.dll",
+        "ADVAPI32.dll",
+        "MSVCP140.dll",
+        "HID.DLL",
+        "SETUPAPI.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll"
+      ],
+      "delayImports": []
+    },
+    {
+      "file": "core/win-wasapi/win-wasapi.dll",
+      "sha256": "a1085e58b0ca30fc1d7270756f04e0009b1d4e60ab585e6fcc9bf1718d6fd5da",
+      "bytes": 86288,
+      "architecture": "amd64",
+      "coverage": {
+        "status": "complete",
+        "reason": null,
+        "examined_dlls": 12,
+        "imports": 108,
+        "delay_imports": 0
+      },
+      "imports": [
+        "obs.dll",
+        "AVRT.dll",
+        "KERNEL32.dll",
+        "USER32.dll",
+        "ole32.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140_1.dll",
+        "VCRUNTIME140.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll"
+      ],
+      "delayImports": []
+    }
+  ]
+}

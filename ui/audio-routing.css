@@ -1,0 +1,33 @@
+#dialog:has(.audio-routing) { width: min(940px, 96vw); }
+#dialog:has(.audio-routing) #dialog-fields { overflow-y: auto; min-height: 0; }
+.audio-routing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.audio-routing .settings-note { margin: 0; line-height: 1.45; }
+.routes-top, .routes-bottom { display: grid; align-items: center; gap: 12px; grid-template-columns: auto minmax(0,1fr) auto; }
+.routes-top { grid-template-columns: auto minmax(0,1fr) minmax(120px, 22%) auto; }
+.routes-bottom { grid-template-columns: auto minmax(0,1fr) minmax(85px, 22%) 34px; padding-top: 12px; border-top: 1px solid var(--line); }
+.routes-bottom output { color: var(--highlight); font-variant-numeric: tabular-nums; }
+.audio-routing select, .routes-bottom input { min-width: 0; width: 100%; }
+.routes-pane { overflow: auto; max-height: 40vh; border: 1px solid var(--line); }
+.routes-pane table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.routes-pane th, .routes-pane td { text-align: center; min-width: 60px; padding: 8px 6px; white-space: nowrap; }
+.routes-pane th { position: sticky; top: 0; background: var(--raised); color: var(--muted); font-weight: 600; z-index: 1; }
+.routes-pane th:nth-child(2), .routes-pane th:nth-child(3) { color: var(--highlight); }
+.routes-pane tr > :first-child { text-align: left; min-width: 145px; max-width: 248px; overflow: hidden; text-overflow: ellipsis; padding-left: 12px; position: sticky; left: 0; }
+.routes-pane th:first-child { z-index: 2; }
+.routes-pane td { background: var(--surface); border-top: 1px solid var(--line); }
+.routes-pane td:first-child { z-index: 1; }
+.routes-pane tr:hover td { background: var(--raised); }
+.routes-pane tr > :nth-child(5) { border-left: 1px solid var(--line); }
+.routes-pane td:nth-child(2):has(:checked), .routes-pane td:nth-child(3):has(:checked:enabled) { background: color-mix(in srgb, var(--highlight) 9%, var(--surface)); }
+.routes-pane input[type=checkbox] { width: 16px; height: 16px; margin: 0; cursor: pointer; vertical-align: middle; accent-color: var(--highlight); }
+.routes-pane input:disabled { opacity: .4; cursor: default; }
+.routes-pane td:nth-child(n+5) input { accent-color: var(--accent); }
+.routes-pane small { color: var(--muted); }
+.routes-warning { background: var(--warning-surface); color: var(--warning-ink); padding: 9px 12px; line-height: 1.45; }
+.mixer-tools button[data-action=audio-routing][aria-pressed=true] { color: var(--selected); background: var(--focus); }
+.mixer-tools { overflow-x: auto; }
+.channel-top .route-indicator { color: var(--highlight); font-size: 10px; white-space: nowrap; padding-inline: 3px; }
+@media (max-width: 580px) {
+  .routes-top, .routes-bottom { grid-template-columns: 1fr auto; }
+  .routes-top strong, .routes-bottom strong, .routes-bottom select { grid-column: 1/-1; }
+}

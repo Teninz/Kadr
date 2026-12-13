@@ -1,0 +1,232 @@
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
+import { randomBytes } from 'node:crypto';
+import { stat } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createLocalServer } from '../local-server.mjs';
+import { configureCapturePicker } from './capture-picker.mjs';
+import { initializeProfile } from './profile.mjs';
+import { createStreamKeyVault } from './stream-keys.mjs';
+import { installWidgetBridge } from './browser-widgets.mjs';
+import { installProgramOutputs } from './program-outputs.mjs';
+import { installRemoteControl } from './remote-control.mjs';
+import { installChatDock } from './chat-dock.mjs';
+import { installApplicationAudio } from './application-audio.mjs';
+import { installObsSources } from './obs-sources.mjs';
+
+const appId = 'ru.kadr.studio';
+const port = Number(process.env.OBS_WORKBENCH_PORT) || 47861;
+const origin = `http://127.0.0.1:${port}`;
+const root = app.commandLine.getSwitchValue('user-data-dir') || join(process.env.LOCALAPPDATA, 'Kadr');
+const profile = join(root, 'Profile');
+const legacy = app.commandLine.hasSwitch('user-data-dir')
+  ? app.commandLine.getSwitchValue('kadr-legacy-profile')
+  : join(process.env.LOCALAPPDATA, 'OBS Workbench', 'Browser', 'Default');
+const file = name => fileURLToPath(new URL(name, import.meta.url));
+const desktopKey = randomBytes(32).toString('hex');
+const resources = app.isPackaged ? process.resourcesPath : file('../build-resources');
+let mainWindow;
+let service;
+let quitting = false;
+let closeNotice = false;
+
+app.setName('Кадр');
+app.setAppUserModelId(appId);
+app.setPath('userData', root);
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+function isMainFrame(contents, frame) {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  return contents === mainWindow.webContents && frame === contents.mainFrame && frame.url === `${origin}/`;
+}
+
+async function openProject() {
+  const partition = session.defaultSession;
+  const trustedIPC = event => isMainFrame(event.sender, event.senderFrame);
+  ipcMain.handle('kadr:open-record-folder', async (event, path) => {
+    if (!trustedIPC(event) || typeof path !== 'string' || !/^[A-Z]:[\\/]/i.test(path) ||
+        !(await stat(path).catch(() => null))?.isDirectory()) throw Error('Папка недоступна.');
+    const error = await shell.openPath(path);
+    if (error) throw Error(error);
+  });
+  const closeWidgets = installWidgetBridge(trustedIPC, origin);
+  const closeObsSources = installObsSources(trustedIPC, () => mainWindow, resources, root);
+  const closeOutputs = installProgramOutputs(trustedIPC, resources);
+  const closeRemote = installRemoteControl(trustedIPC, () => mainWindow);
+  const closeChat = installChatDock(trustedIPC, () => mainWindow, origin);
+  const closeAppAudio = installApplicationAudio(trustedIPC, join(resources, 'WindowsAudio.exe'));
+  const replayKey = 'CommandOrControl+Shift+F10';
+  const shortcuts = new Map();
+  function releaseKeys() {
+    for (const key of shortcuts.keys()) globalShortcut.unregister(key);
+    shortcuts.clear();
+  }
+  ipcMain.handle('kadr:hotkeys', (event, entries) => {
+    if (!trustedIPC(event) || !Array.isArray(entries)) return [];
+    releaseKeys();
+    const conflicts = [];
+    for (const { id, key } of entries) {
+      if (typeof id !== 'string' || typeof key !== 'string' || key === 'Ctrl+Shift+F10' ||
+          !/^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Key[A-Z]|Digit\d|F[1-9]|F1[0-2]|Space|Arrow(?:Up|Down|Left|Right))$/.test(key) ||
+          (!key.includes('+') && !key.startsWith('F'))) {
+        conflicts.push(id);
+        continue;
+      }
+      const accelerator = key.replace(/Key|Digit|Arrow/, '');
+      let last = -Infinity;
+      try {
+        if (!shortcuts.has(accelerator) && globalShortcut.register(accelerator, () => {
+          if (!mainWindow || Date.now() - last < 350) return;
+          last = Date.now();
+          if (['stream:start', 'record:start'].includes(id)) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+            mainWindow.focus();
+          }
+          mainWindow.webContents.send('kadr:shortcut', id, key);
+        })) {
+          shortcuts.set(accelerator, id);
+          continue;
+        }
+      } catch { /* The platform may reject a reserved accelerator. */ }
+      conflicts.push(id);
+    }
+    return conflicts;
+  });
+  ipcMain.handle('kadr:replay-key', (event, enabled) => {
+    if (!trustedIPC(event)) return false;
+    globalShortcut.unregister(replayKey);
+    return enabled === true && globalShortcut.register(replayKey, () => mainWindow?.webContents.send('kadr:replay-save'));
+  });
+  partition.webRequest.onBeforeSendHeaders({ urls: [`${origin}/*`] }, (details, reply) => {
+    reply({ requestHeaders: { ...details.requestHeaders, 'X-Kadr-Desktop': desktopKey } });
+  });
+  const visibleOrigin = url => url === origin || url === `${origin}/`;
+  const permitted = (contents, permission, url, details) => {
+    return mainWindow && !mainWindow.isDestroyed() && contents === mainWindow.webContents &&
+      details.isMainFrame && visibleOrigin(url) && ['media', 'display-capture'].includes(permission);
+  };
+  partition.setPermissionCheckHandler((contents, permission, url, details) => permitted(contents, permission, url, details));
+  partition.setPermissionRequestHandler((contents, permission, reply, details) => {
+    reply(Boolean(permitted(contents, permission, details.requestingUrl, details)));
+  });
+  configureCapturePicker(partition, origin, request => Boolean(
+    mainWindow && !mainWindow.isDestroyed() && isMainFrame(mainWindow.webContents, request.frame) && request.userGesture
+  ), () => mainWindow);
+  ipcMain.on('kadr:theme', (event, theme) => {
+    if (isMainFrame(event.sender, event.senderFrame) && ['dark', 'light'].includes(theme)) nativeTheme.themeSource = theme;
+  });
+  ipcMain.handle('kadr:twitch-page', (event, page, code) => {
+    const links = { activate: 'https://www.twitch.tv/activate', console: 'https://dev.twitch.tv/console/apps',
+      inspector: 'https://inspector.twitch.tv/' };
+    if (!isMainFrame(event.sender, event.senderFrame) || !Object.hasOwn(links, page)) return;
+    if (page === 'activate' && typeof code === 'string' && /^[a-z0-9-]{4,24}$/i.test(code)) {
+      return shell.openExternal(links.activate + '?public=true&device-code=' + encodeURIComponent(code));
+    }
+    return shell.openExternal(links[page]);
+  });
+  ipcMain.handle('kadr:directory', async (event, initial) => {
+    if (!isMainFrame(event.sender, event.senderFrame)) return null;
+    const existing = typeof initial === 'string' && initial.length <= 1000 && isAbsolute(initial) &&
+      (await stat(initial).catch(() => null))?.isDirectory();
+    const selection = await dialog.showOpenDialog(mainWindow, {
+      title: 'Папка сохранения',
+      buttonLabel: 'Выбрать папку',
+      defaultPath: existing ? initial : app.getPath('videos'),
+      properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+    });
+    return selection.canceled ? null : selection.filePaths[0];
+  });
+  mainWindow = new BrowserWindow({
+    title: `Кадр ${app.getVersion()}`,
+    width: 1280, height: 900, minWidth: 620, minHeight: 640,
+    icon: file('../Kadr.ico'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181e' : '#edecf1',
+    show: false,
+    webPreferences: {
+      preload: file('./main-preload.cjs'),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false,
+    },
+  });
+  const contents = mainWindow.webContents;
+  contents.on('render-process-gone', releaseKeys);
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', event => event.preventDefault());
+  contents.on('will-attach-webview', event => event.preventDefault());
+  contents.on('will-prevent-unload', async () => {
+    if (closeNotice) return;
+    closeNotice = true;
+    try {
+      await dialog.showMessageBox(mainWindow, {
+        type: 'info', title: 'Захват ещё открыт',
+        message: 'Завершите трансляцию и запись, затем дождитесь сохранения файлов.',
+        buttons: ['Понятно'],
+      });
+    } finally { closeNotice = false; }
+  });
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.once('closed', () => {
+    releaseKeys();
+    closeChat();
+    closeAppAudio();
+    mainWindow = null;
+    closeWidgets(); closeObsSources(); closeOutputs(); closeRemote();
+    globalShortcut.unregister(replayKey);
+  });
+  await mainWindow.loadURL(`${origin}/`);
+}
+
+async function startService() {
+  service = await createLocalServer(origin, app.getVersion(), {
+    desktopKey, ffmpegPath: join(resources, 'ffmpeg', 'ffmpeg.exe'), audioBinary: join(resources, 'WindowsAudio.exe'),
+    streamVault: createStreamKeyVault(root), recoveryRoot: join(root, 'Unfinished'), historyPath: join(root, 'recordings.json'),
+  });
+  await new Promise((resolve, reject) => {
+    service.server.once('error', reject);
+    service.server.listen(port, '127.0.0.1', () => {
+      service.server.off('error', reject);
+      resolve();
+    });
+  });
+  await initializeProfile(profile, legacy, port);
+  app.setPath('sessionData', profile);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.focus();
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', event => {
+    if (quitting || !service) return;
+    event.preventDefault();
+    quitting = true;
+    service.server.close();
+    service.server.closeAllConnections();
+    const deadline = setTimeout(() => app.exit(0), 7500);
+    service.closeAudio().catch(console.error).finally(() => {
+      clearTimeout(deadline);
+      app.exit(0);
+    });
+  });
+  function report(error) {
+    const reason = error.code === 'EADDRINUSE'
+      ? 'Завершите запись и закройте предыдущую версию «Кадра», включая окно консоли, затем запустите приложение снова.'
+      : error.message;
+    dialog.showErrorBox('Не удалось открыть «Кадр»', reason);
+    app.quit();
+  }
+  try {
+    // Electron waits for the entry module before ready. Set the session path before Chromium opens any stores.
+    await startService();
+    app.whenReady().then(() => {
+      Menu.setApplicationMenu(null);
+      return openProject();
+    }).catch(report);
+  } catch (error) {
+    app.whenReady().then(() => report(error));
+  }
+}

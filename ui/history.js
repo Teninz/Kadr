@@ -1,0 +1,96 @@
+import { engineConfig, recordingApi } from './recording.js';
+import { folderButton } from './recovery.js';
+
+function node(tag, name, text = '') {
+  const el = document.createElement(tag);
+  el.className = name;
+  el.textContent = text;
+  if (tag === 'button') el.type = 'button';
+  return el;
+}
+
+function details(item) {
+  const seconds = Math.round(item.duration / 1000);
+  const duration = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
+  const date = new Date(item.date).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+  const size = item.bytes < 1048576 ? Math.ceil(item.bytes / 1024) + ' КБ' : (item.bytes / 1048576).toFixed(1) + ' МБ';
+  return [date, item.duration && duration, item.path.endsWith('.m3u8') ? 'HLS · плейлист ' + size : size].filter(Boolean).join(' · ');
+}
+
+export function showHistory(openDialog) {
+  const panel = node('div', 'take-history');
+  const search = node('input', 'history-search');
+  search.type = 'search';
+  search.placeholder = 'Найти по сцене, этапу или имени файла';
+  search.setAttribute('aria-label', search.placeholder);
+  const list = node('div', 'history-list');
+  const preview = node('div', 'history-preview');
+  const info = node('div', 'settings-note', 'Загружаю записи…');
+  panel.append(search, info, list, preview);
+  let url, controller;
+  let items = [];
+  function reset() {
+    controller?.abort();
+    preview.querySelector('video')?.pause();
+    preview.replaceChildren();
+    if (url) URL.revokeObjectURL(url);
+    url = undefined;
+  }
+  function show(item, row) {
+    reset();
+    for (const button of list.children) button.setAttribute('aria-pressed', button === row);
+    const label = node('strong', '', item.name);
+    const path = node('div', 'settings-note', item.path);
+    const player = node('div', 'history-player');
+    const view = node('button', 'history-play', '▶  Предпросмотр · до 6 с');
+    const controls = node('div', 'recovery-actions');
+    controls.append(view);
+    if (window.kadrDesktop) controls.append(folderButton(item.folder));
+    player.append(node('span', '', item.path.split('.').at(-1).toUpperCase()));
+    preview.append(player, label, node('div', '', details(item)), controls, path);
+    for (const warning of item.warnings) preview.append(node('div', 'take-warning', warning));
+    view.onclick = async () => {
+      view.disabled = true;
+      controller = new AbortController();
+      const { signal } = controller;
+      player.textContent = 'Готовлю фрагмент…';
+      try {
+        const { token } = await engineConfig();
+        const response = await fetch('/api/history/preview', { method: 'POST', signal,
+          headers: { 'X-Workbench-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) });
+        if (!response.ok) throw Error((await response.json()).error);
+        const data = await response.blob();
+        if (signal.aborted) return;
+        const video = node('video', '');
+        video.controls = true;
+        video.muted = true;
+        video.src = url = URL.createObjectURL(data);
+        player.replaceChildren(video);
+        await video.play();
+        view.remove();
+      } catch (error) {
+        if (!signal.aborted) { player.textContent = error.message; view.disabled = false; }
+      }
+    };
+  }
+  function render() {
+    reset();
+    const query = search.value.trim().toLowerCase();
+    const matches = items.filter(item => [item.kind, item.scene, item.stage, item.name, item.path].join(' ').toLowerCase().includes(query));
+    info.textContent = items.length ? 'Показано ' + matches.length + ' из ' + items.length + ' · Последние 100 файлов' : 'Здесь появятся записи, повторы и восстановленные файлы.';
+    list.replaceChildren(...matches.map(item => {
+      const row = node('button', 'history-row');
+      row.append(node('small', '', [item.kind, item.scene, item.stage].filter(Boolean).join(' / ')),
+        node('strong', '', item.name), node('small', 'settings-note', details(item)));
+      row.onclick = () => show(item, row);
+      return row;
+    }));
+    if (matches.length) show(matches[0], list.firstChild);
+    else preview.textContent = query ? 'Совпадений нет' : 'История пока пуста';
+  }
+  openDialog('История записей', [panel], () => {}, 'Закрыть', true, reset);
+  search.oninput = render;
+  recordingApi('history').then(data => { items = data; if (panel.isConnected) render(); })
+    .catch(error => { info.textContent = error.message; });
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Выбор источника захвата</title>
+  <link rel="stylesheet" href="picker.css">
+  <script defer src="picker.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Что захватывать?</h1>
+    <div id="types" role="group" aria-label="Тип источника">
+      <button type="button" data-type="screen:" aria-pressed="true">Экраны</button>
+      <button type="button" data-type="window:" aria-pressed="false">Окна</button>
+    </div>
+  </header>
+  <main id="capture-list" aria-label="Доступные источники"></main>
+  <footer>
+    <label id="audio-option" hidden><input id="system-audio" type="checkbox" checked> Захватывать системный звук</label>
+    <div class="actions"><button id="cancel" type="button">Отмена</button><button id="confirm" type="button" disabled>Выбрать</button></div>
+  </footer>
+</body>
+</html>

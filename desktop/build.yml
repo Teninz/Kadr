@@ -1,0 +1,39 @@
+appId: ru.kadr.studio
+productName: Kadr
+copyright: Copyright © Kadr
+directories:
+  output: ../Kadr-Windows
+files:
+  - 'desktop/**/*'
+  - '!desktop/build.yml'
+  - '!desktop/prepare-resources.mjs'
+  - '!desktop/prepare-obs.mjs'
+  - 'ui/**/*'
+  - 'Kadr.ico'
+  - 'local-server.mjs'
+  - 'audio-server.mjs'
+  - 'recording-server.mjs'
+  - 'recording-recovery.mjs'
+  - 'recording-history.mjs'
+  - 'recording-clock.mjs'
+  - 'streaming-server.mjs'
+  - 'twitch-auth.mjs'
+  - 'twitch-live-tools.mjs'
+extraResources:
+  - from: build-resources
+    to: .
+win:
+  icon: Kadr.ico
+  executableName: Kadr
+  signExecutable: false
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  include: desktop/obs-runtime.nsh
+  artifactName: Kadr-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  shortcutName: Кадр
+  installerLanguages: [ru_RU, en_US]
+  deleteAppDataOnUninstall: false

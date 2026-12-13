@@ -1,0 +1,11 @@
+/node_modules/
+/build-resources/
+.env
+.env.*
+*.log
+*.kadr
+*.pem
+*.pfx
+*.key
+/dist/
+/coverage/

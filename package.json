@@ -1,0 +1,23 @@
+{
+  "name": "obs-workbench",
+  "version": "0.23.0",
+  "description": "Кадр — студия записи экрана и сцен для Windows",
+  "author": "Кадр",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.mjs",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "electron .",
+    "start:browser": "node launcher.mjs",
+    "prepare:desktop": "node desktop/prepare-resources.mjs",
+    "dist:windows": "npm run prepare:desktop && electron-builder --config desktop/build.yml --win --x64"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "electron": "45.3.4",
+    "electron-builder": "26.18.0"
+  }
+}

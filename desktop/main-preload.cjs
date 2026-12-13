@@ -1,0 +1,52 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('kadrDesktop', {
+  audioApps: () => ipcRenderer.invoke('kadr:audio-apps'),
+  applicationAudio: (key, receive) => {
+    const id = crypto.randomUUID();
+    const listener = (_, token, packet) => { if (token === id) receive(packet); };
+    ipcRenderer.on('kadr:app-data', listener);
+    ipcRenderer.invoke('kadr:app-start', id, key).catch(error => receive({ error: error.message }));
+    return () => {
+      ipcRenderer.off('kadr:app-data', listener);
+      ipcRenderer.send('kadr:app-stop', id);
+    };
+  },
+  selectDirectory: initial => ipcRenderer.invoke('kadr:directory', initial),
+  openRecordFolder: path => ipcRenderer.invoke('kadr:open-record-folder', path),
+  setTheme: theme => ipcRenderer.send('kadr:theme', theme),
+  openTwitchPage: (page, code) => ipcRenderer.invoke('kadr:twitch-page', page, code),
+  chatDock: request => ipcRenderer.invoke('kadr:chat-dock', request),
+  chatPosition: (rect, scale) => ipcRenderer.send('kadr:chat-position', rect, scale),
+  chatExternal: () => ipcRenderer.invoke('kadr:chat-external'),
+  prepareGameCapture: (title, mode) => ipcRenderer.invoke('kadr:prepare-game', title, mode),
+  gameWindow: () => ipcRenderer.invoke('kadr:game-window'),
+  catalogCaptureSources: kind => ipcRenderer.invoke('kadr:catalog-capture-sources', kind),
+  prepareCatalogCapture: (kind, id) => ipcRenderer.invoke('kadr:catalog-capture-prepare', kind, id),
+  openWidget: (id, options) => ipcRenderer.invoke('kadr:widget-open', id, options),
+  widgetFrame: (id, revision) => ipcRenderer.invoke('kadr:widget-frame', id, revision),
+  closeWidget: id => ipcRenderer.send('kadr:widget-close', id),
+  widgetAudio: (id, enabled) => ipcRenderer.send('kadr:widget-audio', id, enabled),
+  obsSources: () => ipcRenderer.invoke('kadr:obs-list'),
+  importObsSource: () => ipcRenderer.invoke('kadr:obs-import'),
+  inspectObsSource: (id, type) => ipcRenderer.invoke('kadr:obs-inspect', id, type),
+  obsSavedSettings: type => ipcRenderer.invoke('kadr:obs-saved-settings', type),
+  openObsSource: (id, options) => ipcRenderer.invoke('kadr:obs-open', id, options),
+  obsSourceFrame: (id, revision) => ipcRenderer.invoke('kadr:obs-frame', id, revision),
+  closeObsSource: id => ipcRenderer.send('kadr:obs-close', id),
+  obsRequest: (id, command) => ipcRenderer.invoke('kadr:obs-request', id, command),
+  obsInput: (id, command) => ipcRenderer.send('kadr:obs-input', id, command),
+  outputsInfo: () => ipcRenderer.invoke('kadr:outputs-info'),
+  projector: id => ipcRenderer.invoke('kadr:projector', id),
+  camera: () => ipcRenderer.invoke('kadr:camera'),
+  programFrame: jpeg => ipcRenderer.send('kadr:program-frame', jpeg),
+  remote: toggle => ipcRenderer.invoke('kadr:remote', toggle),
+  onRemote: callback => ipcRenderer.on('kadr:remote-command', async (_event, id, data) => {
+    try { ipcRenderer.send('kadr:remote-result', id, await callback(data)); }
+    catch (error) { ipcRenderer.send('kadr:remote-result', id, { ok: false, error: error.message }); }
+  }),
+  replayKey: enabled => ipcRenderer.invoke('kadr:replay-key', enabled),
+  hotkeys: entries => ipcRenderer.invoke('kadr:hotkeys', entries),
+  onShortcut: callback => ipcRenderer.on('kadr:shortcut', (_event, id, key) => callback(id, key)),
+  onReplay: callback => ipcRenderer.on('kadr:replay-save', () => callback()),
+});
