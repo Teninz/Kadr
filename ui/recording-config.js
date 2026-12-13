@@ -130,6 +130,7 @@ export function readRecording(raw) {
     channels: raw?.channels === 1 ? 1 : 2,
     defaultAudio: readDefaultAudio(raw?.defaultAudio),
     showLoad: raw?.showLoad !== false,
+    d3d11: raw?.d3d11 === true,
     replaySeconds: replayDurations.includes(raw?.replaySeconds) ? raw.replaySeconds : 30,
     theme: raw?.theme === 'light' ? 'light' : 'dark',
     outputs: Array.isArray(raw?.outputs) ? readOutputs(raw.outputs) : [defaultOutput()],

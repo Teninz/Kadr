@@ -22,6 +22,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
   let enabled = false;
   let draft;
   let raf = 0;
+  let transientUntil = 0;
 
   function state(target) {
     if (!flags.has(target)) flags.set(target, { activeId: null, marked: new Set(), history: [], transient: [] });
@@ -46,7 +47,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
       raf = 0;
       repaint();
       const target = owner();
-      if (target && (liveMarks(target, now).length || (draft?.temporary && draft.owner === target && temporaryAlive(draft, now)))) redraw();
+      if (now < transientUntil || (target && (liveMarks(target, now).length || (draft?.temporary && draft.owner === target && temporaryAlive(draft, now))))) redraw();
       else syncUndo();
     });
   }
@@ -296,6 +297,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
       if (temporaryAlive(mark, performance.now())) {
         const transient = { started: mark.started, stroke: mark.stroke, layerId: mark.layerId };
         state(target).transient.push(transient);
+          transientUntil = performance.now() + drawingLifetime;
         push(target, { transient });
       }
       syncUndo();
@@ -330,6 +332,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
   }
   return {
     get enabled() { return enabled; },
+    get moving() { return Boolean(draft) || performance.now() < transientUntil; },
     refresh, undo, paintOwners,
   };
 }

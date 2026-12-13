@@ -2,7 +2,8 @@ import { kText, kFmt } from './i18n.js';
 import { readObsStack } from './source-config.js';
 import { filterEditor, pluginManager } from './obs-plugins.js';
 import { pruneVideoFilters } from './obs-filter-runtime.js';
-import { renderBatch } from './render-batch.js';
+import { programSurface, renderBatch } from './render-batch.js';
+import { D3DCompositor } from './d3d-compositor.js';
 import { pruneKeys } from './video-key.js';
 import { asset, MediaSources, storeImport } from './media.js';
 import { mediaSources, packCollection, unpackCollection, remapMedia, retiredImports, shareable } from './collection-archive.js';
@@ -21,6 +22,7 @@ import { DefaultAudio } from './default-audio.js';
 import { setupUpdates } from './updates.js';
 import { routingEditor, MonitorOutput, streamInputs, canListen, applicationPicker, possibleEcho } from './audio-routing.js';
 import { createMeter, startAudioMeters } from './audio-meters.js';
+import { firstDeadline, liveScene, loopFrequency, renderCounters } from './render-policy.js';
 import { audioProperties, readAudioFilters, clamp, fromDecibels, toDecibels, transformProperties, visualFilters } from './source-config.js';
 import { bindReorder, place } from './reorder.js';
 import { mediaAspect, renderScene, sourceContains } from './render-scene.js';
@@ -217,7 +219,17 @@ let recordingTransition;
 const transitionBuffers = new WeakMap();
 let stopRenderTimer;
 let renderRate;
+let loopRate = 0;
+let loopEpoch = null;
+let movingPreview = false;
+let windowVisible = true;
+let editorVisible = !document.hidden;
+let pendingPreview;
+let editRevision = 0;
+const counters = renderCounters();
 let lastPreviewFrame = -Infinity;
+let fpsHint = '';
+let scenePasses = 0;
 let reducedPreviewUntil = 0;
 let renderedProgram = null;
 let submitDialog;
@@ -297,7 +309,7 @@ const temporaryDevices = new Map();
 let preparingStage = false;
 const drawing = setupDrawing({
   preview, owner: drawingOwner, ready: () => !drag, save,
-  repaint() { showOutline(); frame(true, false); },
+  repaint() { editRevision++; showOutline(); frame(true, false); },
   onStrokeStart(owner) {
     lastDrawingOwner = owner;
     if (recorder.phase !== 'idle' && recorder.phase !== 'saving') drawingOrigins.add(owner);
@@ -312,6 +324,7 @@ function message(text, isError = false) {
 }
 
 function save() {
+  invalidatePreview();
   updateStudio();
   try {
     localStorage.setItem(storageKey, JSON.stringify(project));
@@ -1071,6 +1084,7 @@ $('mini-scenes').onchange = e => selectScene(project.scenes.find(s=>s.id===e.tar
 $('mini-sources').onchange = e => selectSource(canvasScene().sources.find(s=>s.id===e.target.value));
 
 function refresh() {
+  invalidatePreview();
   const scene = selected();
   updateCanvasComposition();
   const editing = canvasScene();
@@ -1468,7 +1482,10 @@ const streamChat = setupStreamChat($('twitch-chat-panel'), {
   reveal: focus => dockLayout.showChat(focus), editConnection: editChatConnection, editStyle: editChatAppearance,
 });
 const chatOverlay = streamChat.overlay;
-const draw = (context, scene, background) => renderScene(context, scene, media.resources, background, chatOverlay);
+const draw = (context, scene, background) => {
+  scenePasses++;
+  renderScene(context, scene, media.resources, background, chatOverlay);
+};
 const replayBuffer = new ReplayBuffer();
 let replayGlobalKey = false;
 let producerTimer;
@@ -1674,7 +1691,13 @@ function renderSceneTransition(context, scene, background, transition) {
 function drawProgram() {
   const scene = program();
   const animating = renderSceneTransition(programContext, scene, mainCanvas(scene).background, programTransition);
-  if (!animating && programTransition) { programTransition = undefined; collectLayers(); }
+  if (!animating && programTransition) {
+    programTransition = undefined;
+    collectLayers();
+    // The last frame can also be rendered by the replay buffer or projector.
+    // Give the editor its final still and re-evaluate the preview clock.
+    invalidatePreview();
+  }
   return animating;
 }
 
@@ -1682,13 +1705,32 @@ function frame(forcePreview = false, capture = true) {
   return renderBatch(() => renderFrame(forcePreview,capture));
 }
 
+// Coalesce a burst of edits into one preview. Never submit an extra frame
+// to an encoder just because the user dragged a layer or changed a setting.
+function invalidatePreview() {
+  editRevision++;
+  if (!editorVisible || pendingPreview != null) return;
+  pendingPreview = requestAnimationFrame(() => {
+    pendingPreview = undefined;
+    if (!editorVisible) return;
+    scheduleFrames();
+    frame(true, false);
+  });
+}
+
 function renderFrame(forcePreview, capture) {
+  const before = scenePasses;
   const canvas = activeCanvas();
   const now = performance.now();
   const previewInterval = 1000 / (recorder.phase==='recording' && now<reducedPreviewUntil ? 30 : 60);
-  const previewDue = forcePreview || now >= lastPreviewFrame + previewInterval - 1;
+  const previewDue = editorVisible && (forcePreview || (movingPreview && now >= lastPreviewFrame + previewInterval - 1));
   const streamDue = capture && streamer.due(now);
   const needsProgram = (previewDue && !canvas) || streamDue || (studio && recorder.phase === 'recording');
+  if (!needsProgram && programTransition && (!editorVisible || canvas) &&
+      now >= programTransition.start + programTransition.options.duration) {
+    programTransition = undefined;
+    collectLayers();
+  }
   const transitioning = needsProgram && drawProgram();
   if (previewDue) {
     // Keep the cadence across timer jitter without accumulating overdue frames.
@@ -1716,6 +1758,7 @@ function renderFrame(forcePreview, capture) {
     try { recorder.frame(); } finally { renderedProgram = null; }
   }
   if (streamDue) streamer.frame(now);
+  counters.tick(now,previewDue,scenePasses !== before);
 }
 
 function sizePreview() {
@@ -1740,27 +1783,44 @@ function scheduleFrames() {
   const canvases = stageCanvases(selected());
   const captureRate = captureFps(project.settings, canvases.length,canvases,project.recording);
   const fps = Math.max(captureRate, streamer.fps);
-  $('fps').title = captureRate < project.settings.fps
+  fpsHint = captureRate < project.settings.fps
     ? kFmt`Цель ${project.settings.fps} FPS. Лимит захвата для этого разрешения и числа файлов — ${captureRate} FPS.`
     : kText('Во время записи: частота отрисовки холста и целевая частота.');
-  if (renderRate === fps) return;
-  stopRenderTimer?.();
   renderRate = fps;
-  const interval = 1000 / fps;
+  const canvas = activeCanvas();
+  movingPreview = canvas
+    ? liveScene(canvas.kind==='program' ? sourceScene(canvas) : canvasComposition)
+    : Boolean(programTransition || liveScene(program()) || (studio && liveScene(selected())));
+  const nextRate = loopFrequency({visible:editorVisible, moving:movingPreview, captureRate,
+    recording:recorder.phase==='recording', streamRate:streamer.fps});
+  const epoch = streamer.fps ? null : recorder.gpuEpoch;
+  if (loopRate === nextRate && loopEpoch === epoch) return;
+  stopRenderTimer?.();
+  stopRenderTimer = undefined;
+  loopRate = nextRate;
+  loopEpoch = epoch;
+  if (!loopRate) return;
+  const interval = 1000 / loopRate;
   // A message resets timer nesting for intervals below Chromium's 4 ms timer minimum.
   const channel = interval < 4 ? new MessageChannel() : null;
   let timer;
-  let next = performance.now() + interval;
+  let stopped = false;
+  let next = firstDeadline(performance.now(), interval, epoch);
   function tick() {
+    if (stopped) return;
     frame();
+    if (stopped) return;
     const now = performance.now();
-    next = Math.max(next + interval, now + 0.5);
+    next += interval;
+    if (epoch == null) next = Math.max(next,now + 0.5);
+    else if (next < now - interval * .5) next = firstDeadline(now + interval,interval,epoch);
     timer = setTimeout(dispatch, Math.ceil(Math.max(0, next - now)));
   }
   const dispatch = channel ? () => channel.port2.postMessage(null) : tick;
   if (channel) channel.port1.onmessage = tick;
-  timer = setTimeout(dispatch, Math.ceil(interval));
+  timer = setTimeout(dispatch, Math.max(0, Math.ceil(next - performance.now())));
   stopRenderTimer = () => {
+    stopped = true;
     clearTimeout(timer);
     channel?.port1.close();
     channel?.port2.close();
@@ -1864,6 +1924,7 @@ function updateDrag(event) {
     });
   }
   showAlignmentGuides(drag.held);
+  invalidatePreview();
   storeCanvasLayout();
   showOutline();
 }
@@ -3042,6 +3103,7 @@ async function stream(direct = false) {
 
 function updateRecordControls() {
   updateStudio();
+  syncClock();
   if (recorder.phase === 'idle' && !preparingOutput.has('record')) releaseDevices('record');
   updateSettingsAccess();
   const active = ['recording', 'paused'].includes(recorder.phase);
@@ -3144,6 +3206,8 @@ function checkAudio(scene, stage, compact = false, preparing = false) {
 function recordingPlans(scene, stage) {
   const configuration = project.recording;
   const dimensions = project.settings;
+  const compositor = configuration.d3d11 && window.kadrDesktop
+    ? new D3DCompositor(dimensions.outputWidth,dimensions.outputHeight) : null;
   const outputs = stageCanvases(scene, stage);
   if (!outputs.length) throw Error(kFmt`Включите хотя бы один холст на этапе «${stage.name}».`);
   return outputs.map((item, index) => {
@@ -3165,7 +3229,12 @@ function recordingPlans(scene, stage) {
     canvas.width = dimensions.outputWidth;
     canvas.height = dimensions.outputHeight;
     const context = canvas.getContext('2d', { alpha: false });
-    return { ...details, canvas, render() {
+    let paintedRevision;
+    function render(reuseStatic = false) {
+      const reusable = reuseStatic && !studio && item.kind === 'program' && !recordingTransition &&
+        !programTransition && !drawing.moving && !liveScene(scene);
+      if (reusable && paintedRevision === editRevision) return;
+      paintedRevision = undefined;
       if (studio && item === mainCanvas(scene)) {
         const shown = program();
         copyProgram(context, mainCanvas(shown).background);
@@ -3181,6 +3250,30 @@ function recordingPlans(scene, stage) {
         copyProgram(context,item.background);
       } else drawCanvasVideo(context, item);
       if (!animating && item.recordDrawings) paintCanvasDrawings(context, outputDrawingOwners(item), true);
+      if (reusable) paintedRevision = editRevision;
+    }
+    const renderGpu = () => render(true);
+    return { ...details, canvas, render, compositor, gpuFrame(timing) {
+      if (!compositor || studio || recordingTransition || programTransition || drag) return null;
+      if (item.recordDrawings && (drawing.moving || drawingOrigins.size ||
+          outputDrawingOwners(item).some(owner=>owner.drawings?.some(layer=>layer.visible && layer.strokes.length)))) return null;
+      const full = item.kind === 'program';
+      const sample = compositor.frame(full ? scene : outputScene(item),item.background,media.resources,timing,full);
+      // The rates tooltip counts ticks with new pixels, including ticks
+      // whose editor preview is static while another canvas has live video.
+      if (sample) scenePasses++;
+      return sample;
+    }, gpuSurface() {
+      if (studio || recordingTransition || programTransition) {
+        render();
+        return canvas;
+      }
+      // The preview has already composited this exact program. Snapshot
+      // its clean backing store before the next tick, never the editor UI.
+      if (item.kind==='program' && !item.recordDrawings && renderedProgram===scene &&
+          item.background===mainCanvas(scene).background && canvas.width===programContent.width &&
+          canvas.height===programContent.height) return programContent;
+      return programSurface(scene, item, canvas, renderGpu);
     } };
   });
 }
@@ -3466,22 +3559,42 @@ function recordingResult() {
   openDialog(kText('Последняя запись'), fields, () => {}, kText('Закрыть'));
 }
 
+function showRates() {
+  const rates = counters.read(performance.now());
+  const title = [fpsHint,
+    kFmt`Обновлений предпросмотра в секунду · ${rates.preview}`,
+    kFmt`Кадров с новой отрисовкой в секунду · ${rates.composition}`,
+    recorder.phase==='recording' && recorder.actualFps !== null &&
+      kFmt`Циклов записи в секунду · ${recorder.actualFps.toFixed(1)}`,
+    kText('Статичный кадр можно записывать без повторной отрисовки.'),
+  ].filter(Boolean).join('\n');
+  if ($('fps').title !== title) $('fps').title = title;
+}
+$('fps').addEventListener('pointerenter',showRates);
+
 function showLoad() {
+  if (!editorVisible) return;
+  showRates();
   const encoders = recorder.encoders();
   const badge = $('record-encoder');
-  badge.hidden = !encoders.length;
+  if (badge.hidden !== !encoders.length) badge.hidden = !encoders.length;
   const labels = [...new Set(encoders.map(item => item.label))];
-  badge.textContent = labels.length > 1 ? kText('Кодировщики · ') + encoders.length : labels[0] ?? '';
-  badge.title = encoders.map(item => item.name + ' · ' + item.label +
+  const encoderLabel = labels.length > 1 ? kText('Кодировщики · ') + encoders.length : labels[0] ?? '';
+  if (badge.textContent !== encoderLabel) badge.textContent = encoderLabel;
+  const encoderTitle = encoders.map(item => item.name + ' · ' + item.label +
+    (item.renderer ? ' · ' + item.renderer : '') +
     (item.frames!=null ? kText(' · кадров ') + item.frames + kText(' · пропущено ') + item.dropped : '') +
     (item.repeated ? kText(' · повторено кадров ') + item.repeated : '')).join('\n');
+  if (badge.title !== encoderTitle) badge.title = encoderTitle;
   const visible = project.recording.showLoad;
-  $('toggle-load').setAttribute('aria-pressed', visible);
-  $('load-data').hidden = !visible;
+  if ($('toggle-load').getAttribute('aria-pressed') !== String(visible))
+    $('toggle-load').setAttribute('aria-pressed', visible);
+  if ($('load-data').hidden !== !visible) $('load-data').hidden = !visible;
   const percent = value => value === null || value === undefined ? '—' : `${value}%`;
   const load = kFmt`CPU ${percent(loadSample?.cpu)} · GPU ${percent(loadSample?.gpu)} · Кодирование ${percent(loadSample?.videoEncoder)}`;
   if ($('load-data').textContent !== load) $('load-data').textContent = load;
-  $('toggle-load').title = visible ? load + kText(' · Скрыть показатели') : kText('Показать показатели нагрузки');
+  const loadTitle = visible ? load + kText(' · Скрыть показатели') : kText('Показать показатели нагрузки');
+  if ($('toggle-load').title !== loadTitle) $('toggle-load').title = loadTitle;
   const limits = [['CPU', loadSample?.cpu], ['GPU', loadSample?.gpu], [kText('кодировщика GPU'), loadSample?.videoEncoder]];
   const high = limits.filter(([, value]) => value >= 85).map(([label, value]) => `${label} ${value}%`);
   const slow = recorder.phase === 'recording' && recorder.actualFps !== null && recorder.actualFps < project.settings.fps * 0.84;
@@ -3491,17 +3604,18 @@ function showLoad() {
     : limit ? kFmt`Лимит захвата ${renderRate} из ${project.settings.fps} FPS`
       : slow ? kFmt`Холст рисует ${recorder.actualFps.toFixed(0)} из ${project.settings.fps} кадр/с`
         : reduced ? kText('Предпросмотр временно до 30 FPS') : captureRisk ? kText('Высокая нагрузка при выбранных настройках') : '';
-  $('load-warning').hidden = (recorder.phase === 'idle' && streamer.phase === 'idle') || !details;
-  $('load-warning').title = details;
+  const hideWarning = (recorder.phase === 'idle' && streamer.phase === 'idle') || !details;
+  if ($('load-warning').hidden !== hideWarning) $('load-warning').hidden = hideWarning;
   if ($('load-warning').textContent !== details) $('load-warning').textContent = details;
-  $('load-warning').title = [details, captureRisk].filter(Boolean).join('\n');
+  const warningTitle = [details, captureRisk].filter(Boolean).join('\n');
+  if ($('load-warning').title !== warningTitle) $('load-warning').title = warningTitle;
   const fps = (recorder.phase === 'recording' && recorder.actualFps !== null ? `${recorder.actualFps.toFixed(0)} / ${project.settings.fps} FPS` : `${project.settings.fps} FPS`) +
     (reduced ? kText(' · просмотр 30') : '');
   if ($('fps').textContent !== fps) $('fps').textContent = fps;
 }
 
 async function pollLoad() {
-  if (pollingLoad || (!project.recording.showLoad && recorder.phase === 'idle' && streamer.phase === 'idle')) return;
+  if (pollingLoad || ((!editorVisible || !project.recording.showLoad) && recorder.phase === 'idle' && streamer.phase === 'idle')) return;
   pollingLoad = true;
   try { loadSample = await recordingApi('load'); }
   catch { loadSample = undefined; }
@@ -4471,7 +4585,28 @@ addEventListener('beforeunload', event => {
   event.preventDefault();
   event.returnValue = true;
 });
-startAudioMeters(meterElements, id => media.levels(id));
+const setMeterVisibility = startAudioMeters(meterElements, id => media.levels(id),
+  id => Boolean(media.resources.get(id)?.analysers));
+function syncVisibility() {
+  const visible = windowVisible && !document.hidden;
+  if (editorVisible === visible) return;
+  editorVisible = visible;
+  setMeterVisibility(visible);
+  streamChat.setVisible(visible);
+  if (!visible) {
+    cancelAnimationFrame(pendingPreview);
+    pendingPreview = undefined;
+  }
+  scheduleFrames();
+  if (visible) {
+    invalidatePreview();
+    syncClock();
+    showLoad();
+    void pollLoad();
+  }
+}
+window.kadrDesktop?.onVisibility?.(visible => { windowVisible = visible; syncVisibility(); });
+document.addEventListener('visibilitychange',syncVisibility);
 window.kadrDesktop?.onReplay(() => { void saveReplay().catch(error => message(error.message, true)); });
 window.kadrDesktop?.onRemote(control);
 if (window.kadrDesktop) setInterval(() => {
@@ -4479,10 +4614,15 @@ if (window.kadrDesktop) setInterval(() => {
     if (!info?.projector && !info?.camera) { clearInterval(producerTimer); producerTimer = undefined; }
   }).catch(() => {});
 }, 1500);
-setInterval(() => {
+function syncClock() {
   const elapsed = recorder.seconds();
-  $('timer').textContent = [Math.floor(elapsed / 3600), Math.floor(elapsed / 60) % 60, elapsed % 60]
+  const text = [Math.floor(elapsed / 3600), Math.floor(elapsed / 60) % 60, elapsed % 60]
     .map(value => String(value).padStart(2, '0')).join(':');
+  if ($('timer').textContent !== text) $('timer').textContent = text;
+}
+setInterval(() => {
+  if (!editorVisible || recorder.phase === 'idle') return;
+  syncClock();
   if (recorder.phase === 'recording') showLoad();
 }, 200);
 

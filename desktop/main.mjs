@@ -172,6 +172,15 @@ async function openProject() {
     },
   });
   const contents = mainWindow.webContents;
+  // Keep Chromium timers alive for recording, but explicitly suspend editor
+  // work. With backgroundThrottling off, document.hidden can stay false.
+  const reportVisibility = () => {
+    if (!contents.isDestroyed() && mainWindow)
+      contents.send('kadr:visible',mainWindow.isVisible() && !mainWindow.isMinimized());
+  };
+  for (const event of ['minimize','restore','hide','show']) mainWindow.on(event,reportVisibility);
+  contents.on('did-finish-load',reportVisibility);
+  ipcMain.on('kadr:visibility',event=>{ if(trustedIPC(event)) reportVisibility(); });
   contents.on('render-process-gone', releaseKeys);
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', event => event.preventDefault());

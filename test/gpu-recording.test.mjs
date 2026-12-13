@@ -1,12 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gpuConfig,prepareGpuGroup,avcCluster,gpuId} from '../ui/gpu-recording.js';
+import {gpuConfig,prepareGpuGroup,avcCluster,gpuId,captureIndex} from '../ui/gpu-recording.js';
 import {readRecording,captureFps} from '../ui/recording-config.js';
 import {bitratePlan} from '../ui/bitrate.js';
 import {checkedProfiles,videoArgs} from '../recording-encoders.mjs';
 
 const settings={width:1920,height:1080,fps:60,bitrate:8000};
 const profile={encoder:gpuId,rateControl:'cbr',format:'mkv'};
+test('short jitter keeps adjacent GPU frames, persistent lateness returns to the clock',()=>{
+  assert.equal(captureIndex(1.91,1,60,0),1);
+  assert.equal(captureIndex(2.16,2,60,1),2);
+  assert.equal(captureIndex(3.96,3,60,0),3);
+  assert.equal(captureIndex(4.93,4,60,1),4);
+  assert.equal(captureIndex(5.96,5,60,2),6);
+  assert.equal(captureIndex(12.8,7,60,0),13);
+  assert.equal(captureIndex(13.2,14,60,0),13);
+  assert.equal(captureIndex(14.98,14,24,0),15);
+});
 test('GPU encoding stays out of the FFmpeg raw writer and retains its rate mode',()=>{
   assert.equal(readRecording(profile).encoder,gpuId);
   assert.deepEqual(checkedProfiles({...settings,outputs:[profile]}),[null]);

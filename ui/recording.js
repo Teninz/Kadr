@@ -235,9 +235,15 @@ export class Recorder {
     this.onChange = onChange;
   }
 
+  get gpuEpoch() {
+    const segment = this.#current;
+    return this.phase === 'recording' && segment?.since != null && segment.outputs.every(output => output.gpu)
+      ? segment.since - segment.elapsed : null;
+  }
+
   encoders() {
     return (this.#current?.outputs ?? []).map(({plan,streams:[video],gpu}) => {
-      if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),frames:gpu.frames,dropped:gpu.dropped};
+      if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),renderer:gpu.renderer,frames:gpu.frames,dropped:gpu.dropped};
       const label = video.codec === 'raw' ? encodingLabel(plan.encoding) +
         (video.encoded ? '' : kText(' · запуск…')) : video.codec === 'h264' ? 'Chromium · H.264' : 'Chromium · VP8 → x264';
       return {name:plan.name,label,repeated:video.repeated || 0};
@@ -302,6 +308,13 @@ export class Recorder {
       for (const [index, plan] of plans.entries()) {
         segment.outputs.push(new CaptureOutput(media, plan, settings, `takes/${segment.id}/${index}`, onError,gpu[index]));
       }
+      // Allocate the device and compile shaders before starting the clock.
+      // Never prime a new scene while the previous stage is still recording.
+      if (!this.#current) renderBatch(()=>{
+        for (const output of segment.outputs) {
+          if (output.gpu && output.plan.compositor) output.plan.gpuFrame({timestamp:0})?.close();
+        }
+      });
       return segment;
     } catch (error) {
       gpu.forEach(rec=>rec?.close());
@@ -320,7 +333,9 @@ export class Recorder {
       if (paused) stream.recorder.pause();
     }
     segment.since = paused ? null : boundary;
-    if (!paused) for (const output of segment.outputs) if (output.gpu) output.frame(boundary);
+    if (!paused) renderBatch(()=>{
+      for (const output of segment.outputs) if (output.gpu) output.frame(boundary);
+    });
     if (segment.error) throw Error(kText(segment.error));
     return boundary;
   }
@@ -361,6 +376,7 @@ export class Recorder {
 
   async #drain(segment) {
     for (const stream of segment.started) if (stream.recorder.state !== 'inactive') stream.recorder.stop();
+    for (const compositor of new Set(segment.outputs.map(output=>output.plan.compositor))) compositor?.close();
     try { await Promise.all(segment.started.map(stream => stream.done)); }
     finally { for (const output of segment.outputs) output.dispose(); }
   }

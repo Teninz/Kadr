@@ -348,7 +348,8 @@ export class MediaSources {
     return resource.analysers.map(analyser => {
       analyser.getFloatTimeDomainData(resource.samples);
       let peak = 0;
-      for (const sample of resource.samples) peak = Math.max(peak, Math.abs(sample));
+      const samples = resource.samples;
+      for (let i=0; i<samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
       return Math.max(0, Math.min(1, 1 + 20 * Math.log10(peak) / 60));
     });
   }

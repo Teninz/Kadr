@@ -8,6 +8,10 @@ window.addEventListener('message', event => {
 });
 
 contextBridge.exposeInMainWorld('kadrDesktop', {
+  onVisibility(callback) {
+    ipcRenderer.on('kadr:visible',(_,visible)=>callback(visible));
+    ipcRenderer.send('kadr:visibility');
+  },
   setLanguage: value => ipcRenderer.send('kadr:language',value),
   reloadStudio: () => ipcRenderer.send('kadr:reload-studio'),
   updates: action => ipcRenderer.invoke('kadr:updates', action),

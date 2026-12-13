@@ -363,6 +363,10 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
         check(kText('Сразу выходить в эфир без подтверждения'), quick.live, value => { quick.live = value; }),
         note(kText('Только для кнопок «Начать запись» и «Начать трансляцию». Горячие клавиши и удалённые команды сохраняют подтверждение.')),
         node('h4', '', kText('Производительность')),
+        ...(window.kadrDesktop ? [
+          check(kText('Direct3D 11 через ANGLE для записи (экспериментально)'),output.d3d11,value=>{output.d3d11=value;}),
+          note(kText('Для «GPU · H.264 с холста». Видео и цветные слои собираются на видеокарте. При несовместимости используется обычный холст. Режим каждого файла виден при наведении на кодировщик.')),
+        ] : []),
         check(kText('Показывать нагрузку CPU и GPU в строке состояния'), output.showLoad, value => { output.showLoad = value; }),
         note(kText('Предупреждение о высокой загрузке появляется во время записи, даже если показатели скрыты.')),
       ];

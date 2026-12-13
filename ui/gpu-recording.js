@@ -69,9 +69,19 @@ async function timed(work) {
   } finally {clearTimeout(timer);}
 }
 
+// A late timer can be followed by an early one. Accept the late sample in
+// the next slot without synthesizing frames. The grace period is bounded
+// in time and cannot mask a sustained backlog or a real encoder stall.
+export function captureIndex(position, next, fps, lateTicks) {
+  const lag = position - next;
+  const tolerance = lateTicks < 2 ? Math.max(.82,Math.min(1.25,fps*.021)) : .82;
+  return lag >= 0 && lag < tolerance ? next : Math.max(0, Math.round(position));
+}
+
 export class GpuRecorder extends EventTarget {
   state='inactive';
   frames=0;
+  renderer='';
   dropped=0;
   #encoder;
   #session;
@@ -82,6 +92,7 @@ export class GpuRecorder extends EventTarget {
   #elapsed=0;
   #since=0;
   #last=-1;
+  #lateTicks=0;
   #key=-Infinity;
   #parts=[];
   #bytes=0;
@@ -195,19 +206,30 @@ export class GpuRecorder extends EventTarget {
     // Keep an established cadence across timer jitter. Snap back to the
     // recording clock after a genuine stall instead of accumulating delay.
     const next=this.#last+1;
-    const index=position>=next && position-next<.82 ? next : Math.max(0,Math.round(position));
+    const index=captureIndex(position,next,fps,this.#lateTicks);
     if(index<=this.#last || this.#encoder.encodeQueueSize>=6)return;
     try {
-      plan.render?.();
+      // VideoFrame can read unchanged pixels. captureStream plans still need
+      // a fresh canvas paint, even if they display the same static slide.
       this.#base ??= this.#session.last+Math.round(1e6/fps);
       const timestamp=Math.round(index*1e6/fps);
-      const frame=new VideoFrame(plan.canvas,{timestamp:this.#base+timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp});
+      const timing={timestamp:this.#base+timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp};
+      let frame=plan.gpuFrame?.(timing);
+      if(frame)this.renderer='Direct3D 11 · ANGLE';
+      else {
+        this.renderer=plan.compositor?.unavailable ? kText('Canvas 2D · Direct3D 11 недоступен') : 'Canvas 2D';
+        let surface = plan.canvas;
+        if (plan.gpuSurface) surface = plan.gpuSurface();
+        else plan.render?.();
+        frame=new VideoFrame(surface,timing);
+      }
       const keyFrame=index-this.#key>=fps*2;
       try {this.#encoder.encode(frame,{keyFrame});} finally {frame.close();}
       this.#session.last=this.#end=this.#base+timestamp;
       this.#submitted++;
       if(keyFrame)this.#key=index;
       this.dropped+=index-this.#last-1;
+      this.#lateTicks=position-index>=.82 ? this.#lateTicks+1 : 0;
       this.#last=index;
     } catch(error){this.#fail(error);}
   }

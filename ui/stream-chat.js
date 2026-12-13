@@ -40,12 +40,13 @@ export function setupStreamChat(panel, { profile, reveal, editConnection, editSt
   let pageReady = false;
   let location = '';
   let frame;
+  let visibleEditor = true;
 
   function position() {
     const parent = panel.closest('[data-dock=chat]');
     const workspace = panel.closest('.dock-workspace');
     const covered = document.querySelector('dialog[open], .dock-drop-preview:not([hidden])');
-    const rect = pageReady && !parent?.hidden && !covered && browser.checkVisibility() ? browser.getBoundingClientRect() : null;
+    const rect = visibleEditor && pageReady && !parent?.hidden && !covered && browser.checkVisibility() ? browser.getBoundingClientRect() : null;
     const viewport = workspace?.parentElement.getBoundingClientRect();
     const menu = document.getElementById('popup');
     const visible = chatViewport(rect, viewport, innerWidth, innerHeight,
@@ -58,11 +59,11 @@ export function setupStreamChat(panel, { profile, reveal, editConnection, editSt
   }
 
   function watchFrame() {
-    if (frame || !pageReady || !window.kadrDesktop) return;
+    if (!visibleEditor || frame || !pageReady || !window.kadrDesktop) return;
     const update = () => {
       frame = undefined;
       position();
-      if (pageReady) frame = requestAnimationFrame(update);
+      if (visibleEditor && pageReady) frame = requestAnimationFrame(update);
     };
     frame = requestAnimationFrame(update);
   }
@@ -147,6 +148,11 @@ export function setupStreamChat(panel, { profile, reveal, editConnection, editSt
   display('note');
   return {
     overlay: twitch.canvas,
+    setVisible(value) {
+      visibleEditor = value;
+      position();
+      watchFrame();
+    },
     bounds: () => pageReady && browser.checkVisibility() ? browser.getBoundingClientRect() : null,
     position,
     sync,
