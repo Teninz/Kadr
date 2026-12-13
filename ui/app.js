@@ -8,6 +8,7 @@ import { showHistory } from './history.js';
 import { Streamer } from './streaming.js';
 import { audioSyncNotice, readStreaming, streamEncoders, streamEndpoint, streamPlatforms } from './stream-config.js';
 import { canCarryAudio, openSettings, shortcut } from './settings.js';
+import { readDocument } from './privacy.js';
 import { devicePicker, readDevices, saveDevices } from './audio-devices.js';
 import { DefaultAudio } from './default-audio.js';
 import { setupUpdates } from './updates.js';
@@ -3851,6 +3852,7 @@ const actions = {
   export: exportCollection, import: () => $('import').click(), archive: exportArchive,
   'undo-import': async () => importCollection(await asset('get', ['collection-before-import']), true),
   updates: () => checkUpdates?.(),
+  documents: () => readDocument(),
   about: () => openDialog(document.title, [element('p', '', 'Студия записи и трансляций для Windows.')], () => {}),
 };
 
@@ -3959,7 +3961,7 @@ const menus = {
     ['Блокировка панелей', 'lock-docks'], ['Сбросить расположение панелей', 'reset-docks']],
   collection: [['Сохранить архив с медиа…', 'archive'], ['Экспортировать коллекцию в JSON', 'export'],
     ['Импортировать коллекцию…', 'import'], ['До последнего импорта…', 'undo-import']],
-  help: [...(window.kadrDesktop?.updates ? [['Проверить обновления…', 'updates']] : []), ['О программе', 'about']],
+  help: [...(window.kadrDesktop?.updates ? [['Проверить обновления…', 'updates']] : []), ['Документы и конфиденциальность…','documents'], ['О программе', 'about']],
 };
 
 const viewState = {
@@ -4234,6 +4236,7 @@ $('duration').addEventListener('change', event => {
   save();
 });
 document.addEventListener('keydown', event => {
+  if (document.querySelector('.legal-reader[open]')) return;
   if (event.key === 'Escape' && !$('popup').hidden) {
     $('popup').hidden = true;
     if (popupAnchor?.isConnected) popupAnchor.focus();
@@ -4312,6 +4315,7 @@ if (!audioDevices) setupAudio();
 else void recoveryDialog(true).catch(error => message('Проверка незавершённых записей · ' + error.message, true));
 void streamChat.sync();
 window.addEventListener('kadr:stream-link-changed', () => void streamChat.sync({ refresh: true }));
+window.addEventListener('kadr:chat-permission', () => void streamChat.sync({ refresh: true }));
 const checkUpdates = setupUpdates({
   openDialog, closeDialog, beforeRestart: () => localStorage.setItem(storageKey, JSON.stringify(project)),
   busy: () => recorder.phase !== 'idle' || streamer.phase !== 'idle' || preparingOutput.size ||

@@ -1,4 +1,13 @@
 import { recordingApi } from './recording.js';
+import { validTwitchClientId } from './stream-config.js';
+import { legalButton, readDocument } from './privacy.js';
+
+// Public Device Code client. The server still honors KADR_TWITCH_CLIENT_ID.
+export const kadrClientId = 'cy3d21wbb2wexqi1k7lzg414kk28ip';
+export function twitchClientId(custom) {
+  const value = custom?.trim() || kadrClientId;
+  return validTwitchClientId(value) ? value : null;
+}
 
 const urls = { activate: 'https://www.twitch.tv/activate', console: 'https://dev.twitch.tv/console/apps' };
 
@@ -8,13 +17,18 @@ export function twitchSettings(profile, { node, field, control, button, note, on
   feedback.setAttribute('role', 'status');
   let timer;
   let revision = 0;
-  let expanded = false;
 
   async function openPage(page, code) {
     try {
       if (window.kadrDesktop) await window.kadrDesktop.openTwitchPage(page, code);
       else window.open(urls[page] + (code ? '?public=true&device-code=' + encodeURIComponent(code) : ''), '_blank', 'noopener,noreferrer');
     } catch { feedback.textContent = 'Не удалось открыть браузер.'; }
+  }
+
+  function permissionsNotice() {
+    const notice = note('Twitch запросит доступ к ключу эфира, изменению данных канала, чтению и отправке сообщений, удалению сообщений и управлению блокировками. ');
+    notice.append(legalButton('Как используются данные', () => readDocument()));
+    return notice;
   }
 
   function draw(state) {
@@ -35,54 +49,56 @@ export function twitchSettings(profile, { node, field, control, button, note, on
       const actions = node('div', 'stream-actions');
       if (state.broadcastAccess !== false && onEdit) actions.append(button('Название и категория', onEdit));
       actions.append(...permissions, button('Отвязать аккаунт', () => void command('unlink')));
-      panel.replaceChildren(node('strong', '', `Twitch · @${state.login}`), actions, feedback);
+      panel.replaceChildren(node('strong', '', `Twitch · @${state.login}`), ...(permissions.length ? [permissionsNotice()] : []), actions, feedback);
       feedback.textContent = state.needsPermissions ? 'Подтвердите доступ к параметрам эфира и чату.'
         : 'Доступны управление эфиром, чат и автоматическое получение ключа.';
       return;
     }
-    if (!expanded) {
-      const link = button('Привязать учётную запись Twitch', () => {
-        expanded = true;
-        if (state.configured || profile.clientId) void command('device', { clientId: profile.clientId });
-        else draw(state);
-      });
-      link.className = 'twitch-link';
-      panel.replaceChildren(link, feedback);
-      feedback.textContent = 'Для изменения названия, категории и тегов. Сохранённый ключ останется доступен.';
-      return;
-    }
-    const controls = node('div', 'stream-actions');
-    controls.append(button('Получить код Twitch', () => void command('device', { clientId: profile.clientId })));
+    const begin = () => {
+      const clientId = state.configured ? '' : twitchClientId(profile.clientId);
+      if (clientId === null) {
+        feedback.textContent = 'Проверьте Client ID или очистите поле для входа через KADR Studio.';
+        return;
+      }
+      void command('device', { clientId });
+    };
+    const link = button('Привязать учётную запись Twitch', begin);
+    link.className = 'twitch-link';
     const fields = [];
     if (!state.configured) {
-      const id = control('text', profile.clientId, value => { profile.clientId = value.trim(); });
+      const custom = node('details','twitch-advanced');
+      const current = profile.clientId === kadrClientId ? '' : profile.clientId || '';
+      custom.open = Boolean(current);
+      const id = control('text', current, value => { profile.clientId = value.trim(); });
       id.maxLength = 80;
       id.spellcheck = false;
-      id.placeholder = 'Client ID';
+      id.placeholder = 'KADR Studio · по умолчанию';
       id.autocomplete = 'off';
       id.onkeydown = event => {
-        if (event.key === 'Enter') { event.preventDefault(); void command('device', { clientId: profile.clientId }); }
+        if (event.key === 'Enter') { event.preventDefault(); if (!link.disabled) begin(); }
       };
-      fields.push(field('Client ID приложения Twitch', id),
-        note('В консоли Twitch зарегистрируйте приложение типа Public и укажите его Client ID. Секрет приложения и ключ трансляции сюда вводить не нужно.'));
-      controls.append(button('Консоль Twitch', () => void openPage('console')));
+      custom.append(node('summary','','Свой Client ID'), field('Client ID публичного приложения Twitch', id),
+        note('Оставьте поле пустым для KADR Studio. Не вводите секрет или ключ эфира.'),
+        button('Консоль Twitch', () => void openPage('console')));
+      fields.push(custom);
     }
-    panel.replaceChildren(...fields, controls, feedback);
+    panel.replaceChildren(permissionsNotice(), link, ...fields, feedback);
     feedback.textContent = state.revoked === false ? 'Привязка удалена на этом компьютере. Разрешение в Twitch можно отозвать в настройках аккаунта.'
-      : 'Twitch запросит доступ к ключу, данным эфира, чату и модерации канала.';
+      : state.configured ? 'Используется Client ID из окружения приложения.' : 'Вход подтверждается на сайте Twitch. Сохранённый ключ останется доступен.';
   }
 
   async function command(action = 'status', json = {}) {
     clearTimeout(timer);
     const check = ++revision;
     if (action !== 'poll') {
-      panel.querySelectorAll('button').forEach(item => { item.disabled = true; });
+      panel.querySelectorAll('button,input').forEach(item => { item.disabled = true; });
       feedback.textContent = 'Подключаюсь к Twitch…';
     }
     try {
       const result = await recordingApi(`twitch/${action}`, action === 'status' ? {} : { json });
       if (check === revision && panel.isConnected && !panel.hidden) {
         draw(result);
+        if (action === 'device' && result.pending && window.kadrDesktop) void openPage('activate', result.pending.code);
         if (action === 'poll' && result.login && !result.pending) onLinked?.(result);
       }
       if (action === 'unlink' || (action === 'poll' && result.login && !result.pending)) {
@@ -90,7 +106,7 @@ export function twitchSettings(profile, { node, field, control, button, note, on
       }
     } catch (error) {
       if (check !== revision) return;
-      panel.querySelectorAll('button').forEach(item => { item.disabled = false; });
+      panel.querySelectorAll('button,input').forEach(item => { item.disabled = false; });
       if (action === 'poll' || action === 'status') {
         const retry = button('Проверить привязку', () => void command('status'));
         panel.replaceChildren(retry, feedback);
@@ -101,8 +117,7 @@ export function twitchSettings(profile, { node, field, control, button, note, on
 
   return {
     panel,
-    show(visible) {
-      expanded = visible;
+    show() {
       clearTimeout(timer);
       panel.replaceChildren(feedback);
       void command();

@@ -6,6 +6,7 @@ import { bitratePlan, bitrateProfiles } from './bitrate.js';
 import { readStreaming, streamAddress, streamPlatforms } from './stream-config.js';
 import { streamSettings } from './stream-settings.js';
 import { chatPlatform, chatTarget } from './chat-routing.js';
+import { allowNativeChat, legalLinks, savePrivacy, updateChecks, legalRevision } from './privacy.js';
 
 const $ = id => document.getElementById(id);
 const videoSource = source => !['system', 'microphone', 'application'].includes(source.type);
@@ -131,6 +132,7 @@ const tabs = [
   ['general', 'Общие', 'general'], ['stream', 'Трансляция', 'network'], ['output', 'Вывод', 'output'],
   ['audio', 'Аудио', 'audio'], ['video', 'Видео', 'video'],
   ['hotkeys', 'Горячие клавиши', 'scan'], ['parallel', 'Параллельная запись', 'output'],
+  ['privacy', 'Конфиденциальность', 'network'],
 ];
 
 export function shortcut(event) {
@@ -154,6 +156,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
   }));
   const video = { ...project.settings };
   const streaming = readStreaming(project.streaming);
+  const privacy = {updates:updateChecks(), nativeChat:allowNativeChat()};
   const streamChecks = {};
   let tab = startTab ?? 'general';
   let engine;
@@ -197,6 +200,21 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
   }
 
   const sections = {
+    privacy() {
+      return [
+        node('h3','privacy-heading','Конфиденциальность'),
+        section('Подключения на этом компьютере',
+          ...(window.kadrDesktop?.updates ? [check('Проверять обновления через GitHub при запуске', privacy.updates, value => { privacy.updates = value; })] : []),
+          check('Подключать аудиоустройства и камеры при запуске', startupDevices, value => { startupDevices = value; }),
+          check('Разрешить встроенный чат Twitch с BetterTTV и 7TV', privacy.nativeChat, value => { privacy.nativeChat = value; }),
+          note('При подключении встроенного чата BetterTTV и 7TV получают идентификатор канала. Отключение завершит этот сеанс чата. Веб-чат настраивается отдельно во вкладке «Трансляция».')),
+        section('Аккаунт Twitch и локальные данные',
+          note('Для проверки привязки КАДР обращается к Twitch при запуске и каждый час. Сеанс можно отозвать в настройках трансляции. Введённый вручную ключ удаляется отдельно.'),
+          button('Настроить трансляцию', () => { tab = 'stream'; render(true); })),
+        section('Документы КАДР',legalLinks(),
+          note('Редакция ' + legalRevision + ' · Выбор хранится в локальном профиле. Для обращений — jfarm372@gmail.com')),
+      ];
+    },
     stream() { return [streamSettings(streaming, render, { node, field, choose, control, button, note, columns, withHelp, editBroadcast }, streamChecks)]; },
     general() {
       const theme = node('div', 'theme-options');
@@ -654,6 +672,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
         }
       }
       apply(recording, video, readStreaming(streaming), startupDevices, quick, devices);
+      savePrivacy(privacy);
       applied = true;
       dialog.close();
     } catch (failure) { error(failure.message); }

@@ -1,4 +1,5 @@
 import { recordingApi } from './recording.js';
+import { allowNativeChat, savePrivacy, updateChecks } from './privacy.js';
 import { clockLabel, loadAppearance, paintOverlay, readAppearance, stylePanel } from './chat-appearance.js';
 
 const prefsKey = 'kadr-twitch-chat';
@@ -187,6 +188,10 @@ export function setupTwitchChat(panel) {
 
   const isConnected = () => ['connecting', 'reconnecting', 'live'].includes(state.phase);
   async function changeConnection(channel, disconnect) {
+    if (!disconnect && !allowNativeChat()) {
+      status.textContent = 'Для встроенного чата нужно разрешить запросы BetterTTV и 7TV. Нажмите «Подключить» или откройте «Конфиденциальность».';
+      return;
+    }
     clearTimeout(timer);
     const check = ++revision;
     busy = connect.disabled = true;
@@ -201,7 +206,16 @@ export function setupTwitchChat(panel) {
     } catch (error) { if (revision === check) status.textContent = error.message; }
     finally { if (revision === check) busy = connect.disabled = false; }
   }
-  connect.onclick = () => changeConnection(room.value, isConnected());
+  connect.onclick = () => {
+    if (!isConnected() && !allowNativeChat()) {
+      if (!window.confirm('Встроенный чат передаёт идентификатор канала в BetterTTV и 7TV для загрузки эмоций. Разрешить это на данном компьютере? Изменить выбор можно в настройках конфиденциальности.')) return;
+      savePrivacy({updates:updateChecks(),nativeChat:true});
+    }
+    return changeConnection(room.value, isConnected());
+  };
+  window.addEventListener('kadr:chat-permission', () => {
+    if (!allowNativeChat()) void changeConnection('',true);
+  });
 
   sendBar.onsubmit = async event => {
     event.preventDefault();
@@ -219,6 +233,7 @@ export function setupTwitchChat(panel) {
   return {
     canvas,
     connectTo(channel) {
+      if (busy) return;
       if (isConnected() && state.channel?.toLowerCase() === channel.toLowerCase()) return;
       return changeConnection(channel, false);
     },

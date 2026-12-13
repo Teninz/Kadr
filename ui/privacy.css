@@ -1,0 +1,63 @@
+.privacy-heading { margin: 0; font-size: 18px; }
+#welcome, .legal-reader {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  font: 14px/1.5 "Segoe UI", sans-serif;
+}
+#welcome { width: min(568px, calc(100vw - 32px)); }
+#welcome::backdrop { background: var(--workspace); }
+.welcome-brand, .welcome-actions, .legal-toolbar, .legal-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px;
+  background: var(--raised);
+}
+.welcome-brand, .legal-toolbar { border-bottom: 1px solid var(--line); font-weight: 650; }
+.welcome-brand span { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); }
+.welcome-content { padding: 18px 22px; }
+.welcome-content h1 { margin: 0; font-size: 22px; font-weight: 650; line-height: 1.25; }
+.welcome-content p { margin: 10px 0 14px; color: var(--muted); }
+#welcome .checkbox { display: flex; align-items: start; gap: 10px; margin: 9px 0 0; font-size: 13.5px; cursor: pointer; }
+#welcome .checkbox[hidden] { display: none; }
+#welcome input { margin: 3px 0 0; flex: none; width: 15px; height: 15px; accent-color: var(--highlight); }
+.welcome-accept { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 16px; font-weight: 600; }
+.welcome-actions { border-top: 1px solid var(--line); justify-content: flex-end; }
+.welcome-actions button { min-height: 34px; min-width: 90px; padding: 5px 16px; }
+#welcome-start { color: var(--stream-primary-ink); background: var(--stream-primary); font-weight: 650; }
+#welcome-start:disabled { opacity: .48; }
+#welcome-start:enabled:hover { background: var(--stream-primary-hover); }
+.legal-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.legal-link { color: var(--highlight); background: transparent; padding: 0; border: 0; min-height: 0; font: inherit; text-align: left; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+.legal-links .legal-link, .legal-nav .legal-link, .legal-toolbar .legal-link {
+  padding: 7px 10px; border: 1px solid var(--line); background: var(--recess); text-decoration: none; font-size: 13px;
+}
+.legal-links .legal-link:hover, .legal-nav .legal-link[aria-pressed=true] { background: var(--focus); color: var(--selected); }
+.legal-reader[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; width: min(820px, calc(100vw - 32px)); height: min(770px, calc(100dvh - 32px)); }
+.legal-toolbar { justify-content: space-between; }
+.legal-nav { gap: 4px; background: var(--surface); padding: 10px 16px; }
+.legal-body { overflow: auto; padding: 0 22px 18px; user-select: text; overflow-wrap: anywhere; min-height: 0; line-height: 1.6; }
+.legal-body:focus-visible { outline: 1px solid var(--line); outline-offset: -1px; }
+.legal-body h3 { font-size: 21px; margin: 12px 0 4px; }
+.legal-body h3 + p { color: var(--muted); margin-top: 0; }
+.legal-body h4 { margin: 22px 0 6px; font-size: 16px; }
+.legal-body li { margin-bottom: 8px; }
+.legal-body ol, .legal-body ul { padding-left: 22px; }
+.legal-body table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.legal-body th, .legal-body td { padding: 7px; border: 1px solid var(--line); vertical-align: top; text-align: left; }
+.legal-body th { background: var(--raised); }
+.legal-body code { font-size: 13px; color: var(--highlight); }
+.legal-status { padding: 8px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.twitch-advanced { width: 100%; min-width: 0; }
+.twitch-advanced summary { color: var(--highlight); cursor: pointer; }
+.twitch-advanced > :not(summary) { margin-top: 8px; }
+#settings-nav button { white-space: normal; overflow-wrap: anywhere; }
+.settings-shell { grid-template-columns: 196px minmax(0, 1fr); }
+@media (max-width: 580px) {
+  .legal-links { grid-template-columns: 1fr; }
+  .legal-nav .legal-link { font-size: 12px; padding: 5px; }
+}
