@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>Кадр 0.25.0</title>
+  <title>Кадр 0.25.1</title>
   <link rel="icon" type="image/png" href="/assets/kadr.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/kadr.css">
   <link rel="stylesheet" href="/audio-routing.css">
   <link rel="stylesheet" href="/updates.css">
   <link rel="stylesheet" href="/privacy.css">
+  <link rel="stylesheet" href="/broadcast-dock.css">
   <script type="module" src="/startup.js"></script>
 </head>
 <body>
@@ -105,6 +106,13 @@
     <section class="dock mixer" data-dock="mixer" aria-labelledby="mixer-title"><h2 id="mixer-title">Микшер звука</h2>
       <div id="mixer" class="item-list" aria-label="Аудиоканалы"></div>
       <div class="toolbar mixer-tools"><button class="icon" title="Добавить источник звука" data-action="add-audio">+</button><button data-action="audio-routing" title="Эфир, архив Twitch, прослушивание и дорожки записи">Маршруты</button><button data-action="audio-properties" title="Громкость, баланс, моно и синхронизация">Свойства</button></div>
+    </section>
+    <section class="dock broadcast-dock" data-dock="broadcast" aria-labelledby="broadcast-title" hidden>
+      <div class="broadcast-heading">
+        <h2 id="broadcast-title">Данные эфира</h2>
+        <button type="button" id="broadcast-close" title="Скрыть панель" aria-label="Скрыть данные эфира">×</button>
+      </div>
+      <div id="broadcast-panel"></div>
     </section>
     <section class="dock twitch-chat" data-dock="chat" aria-labelledby="twitch-chat-title" hidden>
       <h2 id="twitch-chat-title">Чат эфира</h2>

@@ -1,11 +1,12 @@
 const corePanels = ['scenes', 'sources', 'controls', 'mixer', 'transitions'];
-export const dockPanels = [...corePanels, 'chat'];
+const optionalPanels = ['chat', 'broadcast'];
+export const dockPanels = [...corePanels, ...optionalPanels];
 export const dockGap = 8;
 export const dockTabsHeight = 34;
 const workspacePanels = [...dockPanels, 'stage'];
 const minimums = {
   scenes: [120, 102], sources: [135, 112], controls: [150, 163],
-  mixer: [154, 120], transitions: [160, 104], chat: [194, 212], stage: [290, 242],
+  mixer: [154, 120], transitions: [160, 104], chat: [194, 212], broadcast: [218, 234], stage: [290, 242],
 };
 const limit = (value, min, max) => Math.min(max, Math.max(min, value));
 const leaf = id => ({ panels: [id], active: id });
@@ -46,13 +47,13 @@ export function readDockLayout(raw) {
   }
   const tree = parse(raw?.tree);
   const layout = { tree: tree && [...corePanels, 'stage'].every(id => seen.has(id)) ? tree : classicLayout(raw), locked: raw?.locked === true };
-  if (raw?.chatHidden && !seen.has('chat')) {
-    layout.chatHidden = true;
-    if (raw.chatPosition) {
-      seen.clear();
-      const previous = parse(raw.chatPosition);
-      if (previous && workspacePanels.every(id => seen.has(id))) layout.chatPosition = previous;
-    }
+  for (const id of optionalPanels) {
+    if (hasDock(layout.tree, id)) continue;
+    if (raw?.[id + 'Hidden'] === true) layout[id + 'Hidden'] = true;
+    if (!raw?.[id + 'Position']) continue;
+    seen.clear();
+    const previous = parse(raw[id + 'Position']);
+    if (previous && [...corePanels,'stage',id].every(panel => seen.has(panel))) layout[id + 'Position'] = previous;
   }
   return layout;
 }
@@ -104,14 +105,36 @@ function without(node, id) {
   return first && second ? { ...node, first, second } : first ?? second;
 }
 
-export function hideChatDock(layout) {
-  return { locked: layout.locked, tree: without(layout.tree, 'chat'), chatHidden: true, chatPosition: layout.tree };
+export function hasDock(tree, id) {
+  return tree.panels ? tree.panels.includes(id) : hasDock(tree.first,id) || hasDock(tree.second,id);
 }
 
-export function restoreChatDock(layout) {
-  const previous = layout.chatPosition;
-  const unchanged = previous && JSON.stringify(without(previous, 'chat')) === JSON.stringify(layout.tree);
-  return { locked: layout.locked, tree: unchanged ? previous : placeDock(layout.tree, 'chat', 'mixer', 'tabs') };
+function hideOptional(layout, id, remember) {
+  if (!hasDock(layout.tree,id)) return layout;
+  const next = { ...layout, tree: without(layout.tree,id), [id + 'Position']:layout.tree };
+  if (remember) next[id + 'Hidden'] = true;
+  return next;
+}
+
+function restoreOptional(layout, id, fallback) {
+  if (hasDock(layout.tree,id)) return layout;
+  const previous = layout[id + 'Position'];
+  const unchanged = previous && JSON.stringify(without(previous,id)) === JSON.stringify(layout.tree);
+  const next = { ...layout, tree: unchanged ? previous : fallback() };
+  delete next[id + 'Hidden'];
+  delete next[id + 'Position'];
+  return next;
+}
+
+export const hideChatDock = layout => hideOptional(layout,'chat',true);
+export const restoreChatDock = layout => restoreOptional(layout,'chat',() => placeDock(layout.tree,'chat','mixer','tabs'));
+export const hideBroadcastDock = (layout, remember = true) => hideOptional(layout,'broadcast',remember);
+export function restoreBroadcastDock(layout, width) {
+  return restoreOptional(layout,'broadcast',() => {
+    const wide = width >= Math.max(1120,minimumDockSize(layout.tree)[0] + 284);
+    if (wide) return split('x',leaf('broadcast'),layout.tree,.21,Math.min(316,Math.round(width * .221)));
+    return placeDock(layout.tree,'broadcast','sources','tabs');
+  });
 }
 
 export function placeDock(tree, moving, target, side) {

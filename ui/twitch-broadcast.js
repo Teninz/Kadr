@@ -9,19 +9,19 @@ const classifications = [
   ['ProfanityVulgarity', 'Ненормативная лексика'],
 ];
 
-export function twitchBroadcastForm({ node, field, button }) {
+export function twitchBroadcastForm({ node, field, button, docked = false, onChange = () => {} }) {
   const form = node('section', 'twitch-broadcast');
   const status = node('p', 'settings-note', 'Загружаю сведения о канале Twitch…');
   status.setAttribute('role', 'status');
   const input = (maxLength, placeholder = '') => Object.assign(node('input'), { type: 'text', maxLength, placeholder });
-  const title = input(140);
+  const title = docked ? Object.assign(node('textarea'), { maxLength:140, rows:2, placeholder:'Название эфира' }) : input(140);
   const language = node('select');
   const languages = new Intl.DisplayNames(['ru'], { type: 'language' });
   for (const code of ['ru', 'en', 'uk', 'de', 'fr', 'es', 'pt', 'it', 'pl', 'tr', 'ja', 'ko', 'zh', 'other']) {
     language.add(new Option(code === 'other' ? 'Другой' : languages.of(code), code));
   }
   const tags = input(275, 'Игры, Русский, Кооператив');
-  const query = input(80, 'Игра или категория');
+  const query = input(80, docked ? 'Поиск…' : 'Игра или категория');
   const suggestions = node('div', 'twitch-category-results');
   const display = node('strong', 'twitch-current-category');
   const categoryInfo = node('div', 'stream-actions');
@@ -32,6 +32,7 @@ export function twitchBroadcastForm({ node, field, button }) {
   let searchTimer;
   let original;
   let channelId;
+  let saving = false;
 
   function pick(id, name) {
     clearTimeout(searchTimer);
@@ -40,11 +41,12 @@ export function twitchBroadcastForm({ node, field, button }) {
     display.textContent = name || 'Категория не выбрана';
     suggestions.replaceChildren();
     searchNumber++;
+    if (loaded) onChange();
   }
 
   async function search() {
     clearTimeout(searchTimer);
-    if (!form.isConnected || !form.closest('dialog[open]')) return;
+    if (!form.isConnected || (!docked && !form.closest('dialog[open]'))) return;
     const value = query.value.trim();
     const latest = ++searchNumber;
     if (value.length < 2) { suggestions.replaceChildren(node('p', 'settings-note', 'Введите хотя бы два символа.')); return; }
@@ -66,7 +68,7 @@ export function twitchBroadcastForm({ node, field, button }) {
     suggestions.replaceChildren();
     if (query.value.trim().length >= 2) searchTimer = setTimeout(search, 320);
   };
-  query.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); void search(); } };
+  query.onkeydown = event => { if (event.key === 'Enter' && !event.ctrlKey) { event.preventDefault(); void search(); } };
   searchRow.append(query, button('Найти', search));
   categoryInfo.append(display, button('Убрать', () => pick('', '')));
   const categorySection = node('div', 'twitch-category');
@@ -86,7 +88,9 @@ export function twitchBroadcastForm({ node, field, button }) {
   controls.append(field('Название эфира', title), categorySection, field('Язык эфира', language),
     field('Теги через запятую', tags), content);
   form.append(status, controls);
-  void recordingApi('twitch/channel').then(info => {
+  controls.addEventListener('input', onChange);
+  controls.addEventListener('change', onChange);
+  const ready = recordingApi('twitch/channel').then(info => {
     title.value = info.title;
     pick(info.categoryId, info.category);
     const code = info.language || 'other';
@@ -99,8 +103,10 @@ export function twitchBroadcastForm({ node, field, button }) {
     channelId = info.channelId;
     original = values();
     loaded = true;
-    status.textContent = 'Выберите категорию из результатов поиска. Изменения вступят в силу после сохранения.';
-  }, error => { status.textContent = error.message; });
+    status.hidden = docked;
+    status.textContent = docked ? '' : 'Выберите категорию из результатов поиска. Изменения вступят в силу после сохранения.';
+    return true;
+  }, error => { status.textContent = error.message; return false; });
 
   function values() {
     return {
@@ -110,16 +116,27 @@ export function twitchBroadcastForm({ node, field, button }) {
     };
   }
 
+  function diff(current) {
+    return Object.fromEntries(Object.entries(current).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(original[key])));
+  }
   return {
-    form,
+    form, ready,
+    dirty: () => loaded && Boolean(query.value.trim() || Object.keys(diff(values())).length),
+    saving: () => saving,
+    focus: () => title.focus(),
     async save() {
+      if (saving) throw Error('Сохранение уже выполняется.');
       if (!loaded) throw Error(status.textContent);
       if (query.value.trim()) throw Error('Выберите категорию из списка или очистите строку поиска.');
       const current = values();
-      const changes = Object.fromEntries(Object.entries(current).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(original[key])));
+      const changes = diff(current);
       if (!Object.keys(changes).length) throw Error('Вы пока ничего не изменили.');
       if ('title' in changes && !changes.title) throw Error('Введите название эфира.');
-      await recordingApi('twitch/channel', { json: { ...changes, channelId } });
+      saving = controls.disabled = true;
+      try {
+        await recordingApi('twitch/channel', { json: { ...changes, channelId } });
+        original = current;
+      } finally { saving = controls.disabled = false; }
     },
   };
 }

@@ -1,4 +1,5 @@
 import { dockGap, dockTabsHeight, minimumDockSize, placeDock, projectDocks, readDockLayout, hideChatDock, restoreChatDock } from './dock-tree.js';
+import { hasDock, hideBroadcastDock, restoreBroadcastDock } from './dock-tree.js';
 
 export { readDockLayout };
 
@@ -379,6 +380,22 @@ export function setupDockLayout(main, stage, read, write) {
   }).observe(main);
   render();
   return {
+    hasBroadcast() { return hasDock(read().tree,'broadcast'); },
+    hideBroadcast(remember = true) {
+      if (!hasDock(read().tree,'broadcast')) return;
+      endDrag(); endSize();
+      commit(hideBroadcastDock(read(),remember),true);
+    },
+    showBroadcast(focus = false) {
+      const layout = read();
+      if (!focus && layout.broadcastHidden) return false;
+      if (!hasDock(layout.tree,'broadcast')) {
+        endDrag(); endSize();
+        commit(restoreBroadcastDock(layout,main.clientWidth),true);
+      }
+      if (focus) activate('broadcast');
+      return true;
+    },
     hideChat() { commit(hideChatDock(read())); },
     showChat(requestFocus = true) {
       const layout = read();

@@ -31,6 +31,7 @@ import { chatAppearanceEditor, loadAppearance, saveAppearance } from './chat-app
 import { menuLeft } from './chat-viewport.js';
 import { composition, snapshot, restore, differs, groupFields, LayerHistory, watchAssignments, applyAssignments, selectedLayers, boundsOf, moveBlock } from './layer-edits.js';
 import { twitchBroadcastForm } from './twitch-broadcast.js';
+import { setupBroadcastDock } from './broadcast-dock.js';
 import { twitchSettings } from './twitch-settings.js';
 import { ReplayBuffer } from './replay.js';
 import { effects, groups, readEffect, readTransitionSettings } from './scene-transitions.js';
@@ -310,6 +311,9 @@ function save() {
 const dockLayout = setupDockLayout(document.querySelector('main'), $('stage'), () => project.docks, layout => {
   project.docks = layout;
   save();
+});
+const broadcastDock = setupBroadcastDock($('broadcast-panel'), {
+  layout:dockLayout, provider:() => project.streaming.provider, node:element, field, changed:updateViewMenu,
 });
 
 function updateCanvasComposition() {
@@ -2746,6 +2750,7 @@ function settings(startTab, focusedCanvasId = canvasId) {
     project.recording = sharedRecordingSettings(recording);
     project.settings = video;
     project.streaming = streaming;
+    void broadcastDock.sync();
     void streamChat.sync({ refresh: true });
     updateCanvasComposition();
     configureCanvas();
@@ -3675,6 +3680,7 @@ async function importCollection(file, previous = false) {
       canvasId = null;
       updateCanvasComposition();
       dockLayout.apply();
+      void broadcastDock.sync();
       showTheme(project.recording.theme);
       programId = project.selectedId;
       sourceId = null;
@@ -3742,9 +3748,18 @@ async function editTwitchBroadcast() {
     link.show(true);
     return;
   }
+  if (!$('settings-dialog').open && project.streaming.provider === 'twitch') {
+    broadcastDock.open(state);
+    return;
+  }
+  if (broadcastDock.dirty()) {
+    openDialog('Данные эфира', [element('p','','В панели «Данные эфира» остались изменения. Сохраните их или обновите панель перед редактированием в настройках.')], () => {});
+    return;
+  }
   const { form, save: apply } = twitchBroadcastForm({ node: element, field, button });
   openDialog('Данные эфира · @' + state.login, [form], async () => {
     await apply();
+    broadcastDock.refresh();
     message('Данные эфира сохранены в Twitch.');
   }, 'Сохранить в Twitch');
 }
@@ -3808,7 +3823,7 @@ const actions = {
     showOutline();
     save();
   },
-  'reset-docks': () => dockLayout.reset(),
+  'reset-docks': () => { dockLayout.reset(); void broadcastDock.sync(); void streamChat.sync({refresh:true}); },
   'lock-docks': () => { dockLayout.toggleLock(); announceView('lock-docks'); },
   fit: fitSource, transform: () => transformDialog(), 'audio-properties': () => audioPropertiesDialog(),
   'toggle-snap': () => {
@@ -3833,6 +3848,11 @@ const actions = {
   record: () => outputButton('record', record, recorder), stream: () => outputButton('live', stream, streamer),
   'stream-settings': () => settings('stream'), pause: () => recorder.togglePause(), studio: toggleStudio, settings: () => settings(),
   'twitch-broadcast': editTwitchBroadcast,
+  'broadcast-panel': async () => {
+    if (dockLayout.hasBroadcast()) broadcastDock.hide();
+    else await editTwitchBroadcast();
+    if (broadcastDock.available()) announceView('broadcast-panel');
+  },
   'twitch-chat': () => {
     if (viewState['twitch-chat']()) dockLayout.hideChat();
     else void streamChat.sync({ manual: true }).catch(error => message(error.message, true));
@@ -3955,7 +3975,7 @@ const menus = {
     ['Копировать', 'layer-copy'], ['Вставить', 'layer-paste'], ['Дублировать', 'layer-duplicate'], null,
     ['Выделить всё', 'layer-all'], ['Сгруппировать…', 'layer-group'], ['Разгруппировать', 'layer-ungroup'], null,
     ['Свойства источника', 'properties'], ['Редактировать трансформацию', 'transform'], ['Вписать в холст', 'fit'], ['Маршруты звука', 'audio-routing'], ['Расширенные свойства аудио', 'audio-properties']],
-  view: [['Чат эфира', 'twitch-chat'], ['Оформление чата…', 'chat-appearance'], null,
+  view: [['Данные эфира Twitch','broadcast-panel'], ['Чат эфира', 'twitch-chat'], ['Оформление чата…', 'chat-appearance'], null,
     ['Режим студии', 'studio'], ['Рамка источника', 'toggle-outline'], ['Нагрузка CPU и GPU', 'toggle-load'], null,
     ['Проектор программы', 'projector'], ['Виртуальная камера', 'virtual-camera'], null,
     ['Блокировка панелей', 'lock-docks'], ['Сбросить расположение панелей', 'reset-docks']],
@@ -3965,6 +3985,7 @@ const menus = {
 };
 
 const viewState = {
+  'broadcast-panel': () => dockLayout.hasBroadcast(),
   'twitch-chat': () => !document.querySelector('[data-dock=chat]').hidden,
   studio: () => studio,
   'toggle-outline': () => project.settings.showOutline !== false,
@@ -4019,7 +4040,8 @@ function showMenu(button) {
       return [title + (entry ? ' · ' + entry.label : ''), actions[action], disabled, '', '', keys[action]];
     }
     const desktopOnly = action === 'projector' || action === 'virtual-camera';
-    return [title, actions[action], desktopOnly && !window.kadrDesktop, '', view ? null : tones[action] ?? button.dataset.tone,
+      const unavailable = action === 'broadcast-panel' && !broadcastDock.available() && !dockLayout.hasBroadcast();
+      return [title, actions[action], unavailable || (desktopOnly && !window.kadrDesktop), '', view ? null : tones[action] ?? button.dataset.tone,
       '', view && viewState[action] ? action : null];
   }), button);
   if (view && window.kadrDesktop) void checkOutputs().catch(error => message(error.message, true));
@@ -4314,6 +4336,8 @@ void syncKeys(true);
 if (!audioDevices) setupAudio();
 else void recoveryDialog(true).catch(error => message('Проверка незавершённых записей · ' + error.message, true));
 void streamChat.sync();
+void broadcastDock.sync();
+window.addEventListener('kadr:stream-link-changed', () => void broadcastDock.sync());
 window.addEventListener('kadr:stream-link-changed', () => void streamChat.sync({ refresh: true }));
 window.addEventListener('kadr:chat-permission', () => void streamChat.sync({ refresh: true }));
 const checkUpdates = setupUpdates({
