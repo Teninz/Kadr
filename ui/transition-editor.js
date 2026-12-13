@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { curves, directions, effects, groups, readEffect, readTransitionSettings } from './scene-transitions.js';
 import { paintTransition } from './transition-render.js';
 
@@ -18,7 +19,7 @@ function demo(context, incoming) {
   context.fill();
   context.fillStyle = '#f4f0ff';
   context.font = `600 ${Math.round(height * .18)}px sans-serif`;
-  context.fillText(incoming ? 'Б' : 'А', width * (incoming ? .79 : .64), height * .8);
+  context.fillText(incoming ? kText('Б') : kText('А'), width * (incoming ? .79 : .64), height * .8);
 }
 
 function labeled(title, control) {
@@ -44,20 +45,20 @@ export function makeTransitionEditor(settings, scenes, programId, render) {
   library.append(filters, grid);
   root.append(library, sidebar);
   const view = canvas();
-  view.setAttribute('aria-label', 'Предпросмотр перехода');
+  view.setAttribute('aria-label', kText('Предпросмотр перехода'));
   const ctx = view.getContext('2d', { alpha: false });
   const a = canvas(), b = canvas();
   const samples = [canvas(120, 68), canvas(120, 68)];
   samples.forEach((picture, index) => demo(picture.getContext('2d'), !!index));
-  const picks = [['', 'Демонстрация'], ...scenes.map(scene => [scene.id, scene.name])];
+  const picks = [['', kText('Демонстрация')], ...scenes.map(scene => [scene.id, scene.name])];
   const other = scenes.find(scene => scene.id !== programId);
   const from = select(picks, other ? programId : '');
   const to = select(picks, other?.id ?? '');
   const picker = node('div', '', 'transition-pickers');
-  picker.append(labeled('Из сцены', from), labeled('В сцену', to));
-  const play = button('Воспроизвести');
+  picker.append(labeled(kText('Из сцены'), from), labeled(kText('В сцену'), to));
+  const play = button(kText('Воспроизвести'));
   const time = Object.assign(node('input'), { type: 'range', min: '0', max: '100', value: '50' });
-  time.setAttribute('aria-label', 'Позиция перехода');
+  time.setAttribute('aria-label', kText('Позиция перехода'));
   const transport = node('div', '', 'transition-transport');
   transport.append(play, time);
   const controls = node('div', '', 'transition-controls');
@@ -85,7 +86,7 @@ export function makeTransitionEditor(settings, scenes, programId, render) {
   function stop() {
     cancelAnimationFrame(animation);
     animation = undefined;
-    play.textContent = 'Воспроизвести';
+    play.textContent = kText('Воспроизвести');
   }
 
   play.onclick = () => {
@@ -93,7 +94,7 @@ export function makeTransitionEditor(settings, scenes, programId, render) {
     const duration = options().duration;
     if (!duration) { show(1); return; }
     const start = performance.now();
-    play.textContent = 'Пауза';
+    play.textContent = kText('Пауза');
     function animate(now) {
       if (!root.isConnected || !root.closest('dialog')?.open) { stop(); return; }
       const progress = Math.max(0, Math.min(1, (now - start) / duration));
@@ -115,7 +116,7 @@ export function makeTransitionEditor(settings, scenes, programId, render) {
     for (const [key, item] of filterMap) item.setAttribute('aria-pressed', key === group);
   }
 
-  for (const [key, title] of [['all', 'Все'], ...groups]) {
+  for (const [key, title] of [['all', kText('Все')], ...groups]) {
     const filter = button(title);
     filter.onclick = () => { group = key; updateCards(); };
     filterMap.set(key, filter);
@@ -128,12 +129,12 @@ export function makeTransitionEditor(settings, scenes, programId, render) {
     controls.replaceChildren(node('h3', label));
     time.disabled = !duration;
     if (!duration) {
-      controls.append(node('p', 'Новая сцена появляется сразу.', 'settings-note'));
+      controls.append(node('p', kText('Новая сцена появляется сразу.'), 'settings-note'));
       return;
     }
     const opts = options();
-    const captions = { duration: 'Длительность, мс', curve: 'Темп', direction: 'Направление',
-      color: 'Цвет', amount: id === 'soft' ? 'Мягкость края, %' : 'Интенсивность, %' };
+    const captions = { duration: kText('Длительность, мс'), curve: kText('Темп'), direction: kText('Направление'),
+      color: kText('Цвет'), amount: id === 'soft' ? kText('Мягкость края, %') : kText('Интенсивность, %') };
     for (const key of ['duration', 'curve', ...Object.keys(values)]) {
       const control = key === 'curve' || key === 'direction'
         ? select(Object.entries(key === 'curve' ? curves : directions), opts[key])
@@ -149,7 +150,7 @@ export function makeTransitionEditor(settings, scenes, programId, render) {
       control.onchange = () => { control.value = options()[key]; };
       controls.append(labeled(captions[key], control));
     }
-    const reset = button('Сбросить параметры', 'transition-reset');
+    const reset = button(kText('Сбросить параметры'), 'transition-reset');
     reset.onclick = () => { draft.transitionProfiles[id] = readEffect(id); edit(); show(); };
     controls.append(reset);
   }

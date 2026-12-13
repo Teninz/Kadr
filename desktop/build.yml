@@ -36,5 +36,6 @@ nsis:
   oneClick: false
   perMachine: false
   shortcutName: Кадр
-  installerLanguages: [ru_RU, en_US]
+  installerLanguages: [ru_RU, en_US, ja_JP, zh_CN, es_ES]
+  displayLanguageSelector: true
   deleteAppDataOnUninstall: false

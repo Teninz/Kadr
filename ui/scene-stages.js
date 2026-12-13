@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { defaultOutput, MAX_OUTPUTS, readOutput } from './recording-config.js';
 
 export const createStage = (name, canvasIds = []) => ({ id: crypto.randomUUID(), name, canvasIds: [...canvasIds] });
@@ -52,7 +53,7 @@ export function readSceneCanvases(raw, sceneId, fallback = {}) {
   });
   const main = outputs.findIndex(item => item.kind === 'program');
   if (main >= 0) outputs.unshift(...outputs.splice(main, 1));
-  else outputs.unshift({ ...defaultOutput(), sceneId, name: 'Сцена', ...fallback });
+  else outputs.unshift({ ...defaultOutput(), sceneId, name: kText('Сцена'), ...fallback });
   return outputs;
 }
 
@@ -65,8 +66,8 @@ export function readSceneStages(raw, stageId, outputs, defaultIds = [outputs[0].
     ids.add(id);
     const name = typeof item.name === 'string' ? item.name.trim().slice(0, 96) : '';
     const canvasIds = Array.isArray(item.canvasIds) ? [...new Set(item.canvasIds.filter(value => known.has(value)))].slice(0, MAX_OUTPUTS) : [];
-    return { id, name: name || `Этап ${index + 1}`, canvasIds };
+    return { id, name: name || kFmt`Этап ${index + 1}`, canvasIds };
   });
-  if (!stages.length) stages.push(createStage('Основной этап', defaultIds.slice(0, MAX_OUTPUTS)));
+  if (!stages.length) stages.push(createStage(kText('Основной этап'), defaultIds.slice(0, MAX_OUTPUTS)));
   return { stages, stageId: stages.some(stage => stage.id === stageId) ? stageId : stages[0].id };
 }

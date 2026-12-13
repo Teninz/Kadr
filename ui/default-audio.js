@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { engineConfig } from './recording.js';
 
 const wait = (ms, signal) => new Promise(resolve => {
@@ -57,7 +58,7 @@ export class DefaultAudio {
 
   async #receive(kind, input, onReady, signal, endpoint) {
     if (kind === 'application') {
-      if (!endpoint || !window.kadrDesktop?.applicationAudio) throw Error('Выберите приложение в свойствах источника.');
+      if (!endpoint || !window.kadrDesktop?.applicationAudio) throw Error(kText('Выберите приложение в свойствах источника.'));
       if (signal.aborted) return;
       return new Promise((resolve, reject) => {
         const abort = () => { stop(); resolve(); };
@@ -82,7 +83,7 @@ export class DefaultAudio {
     const response = await fetch(`/api/audio/${kind}`, { headers, signal });
     if (!response.ok) {
       const details = await response.json().catch(() => ({}));
-      throw Error(details.error || 'Захват Windows недоступен.');
+      throw Error(kText(details.error) || kText('Захват Windows недоступен.'));
     }
     const name = decodeURIComponent(response.headers.get('X-Workbench-Device') || '');
     onReady(name);
@@ -111,7 +112,7 @@ export class DefaultAudio {
     let failures = 0;
     while (!signal.aborted) {
       let opened;
-      let reason = 'Устройство Windows отключено или сменилось.';
+      let reason = kText('Устройство Windows отключено или сменилось.');
       try {
         if (!entry.release) {
           const input = await this.#worklet();

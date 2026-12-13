@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { defaultBackground } from './recording-config.js';
 
 // Video layers belong to one scene, audio assignments can cross scene boundaries.
@@ -41,19 +42,19 @@ export function affectedOutputs(project, sources, deletingScene) {
       const empty = layers.length && layers.length === output.sourceIds.length && output.kind === 'layers' &&
         output.background === defaultBackground && !output.recordDrawings;
       const details = affected.map(track => '«' + track.name + '»').join(', ');
-      labels.push([prefix, output.name, empty && 'холст исключится из записи', details && 'звук ' + details].filter(Boolean).join(' · '));
+      labels.push([prefix, output.name, empty && kText('холст исключится из записи'), details && kText('звук ') + details].filter(Boolean).join(' · '));
     };
     for (const output of scene.outputs) check(output, scene.name);
-    for (const preset of scene.presets) for (const output of preset.outputs) check(output, scene.name + ' / пресет «' + preset.name + '»');
+    for (const preset of scene.presets) for (const output of preset.outputs) check(output, scene.name + kText(' / пресет «') + preset.name + '»');
   }
   return labels;
 }
 
 export function channelIssue(source, resource, status) {
-  if (!source.visible) return 'отключён';
-  if (source.muted || source.volume === 0) return 'заглушён';
-  if ((source.global || source.type === 'application') && status?.phase !== 'ready') return status?.phase === 'connecting' ? 'подключается' : 'недоступен';
-  if (!resource?.gain) return 'нет аудиосигнала от устройства';
-  if (resource.stream && !resource.stream.getAudioTracks().some(track => track.readyState === 'live' && track.enabled && !track.muted)) return 'нет активной аудиодорожки';
+  if (!source.visible) return kText('отключён');
+  if (source.muted || source.volume === 0) return kText('заглушён');
+  if ((source.global || source.type === 'application') && status?.phase !== 'ready') return status?.phase === 'connecting' ? kText('подключается') : kText('недоступен');
+  if (!resource?.gain) return kText('нет аудиосигнала от устройства');
+  if (resource.stream && !resource.stream.getAudioTracks().some(track => track.readyState === 'live' && track.enabled && !track.muted)) return kText('нет активной аудиодорожки');
   return '';
 }

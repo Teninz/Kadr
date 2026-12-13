@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 // Encode at the canvas boundary. Only compressed AVC is sent to the local
 // recording service. The system chooses the GPU, independently of FFmpeg.
 export const gpuId = 'gpu_h264';
@@ -19,7 +20,7 @@ function size(n) {
     const marker=2**(7*width);
     if(n<marker-1)return uint(marker+n);
   }
-  throw Error('Слишком большой видеокадр.');
+  throw Error(kText('Слишком большой видеокадр.'));
 }
 const tag=(id,data)=>join(uint(id),size(data.length),data);
 const number=(id,n)=>tag(id,uint(n));
@@ -53,7 +54,7 @@ export function gpuConfig({width,height,fps,bitrate},mode) {
   const level=[[3600,108000,'1f'],[5120,216000,'20'],[8192,245760,'28'],
     [8704,522240,'2a'],[22080,589824,'32'],[36864,983040,'33'],[36864,2073600,'34']]
     .find(([limit,rate])=>blocks<=limit && blocks*fps<=rate);
-  if(!level || !['vbr','cbr'].includes(mode))throw Error('Для GPU H.264 уменьшите FPS или разрешение и выберите CBR или VBR.');
+  if(!level || !['vbr','cbr'].includes(mode))throw Error(kText('Для GPU H.264 уменьшите FPS или разрешение и выберите CBR или VBR.'));
   return {codec:'avc1.6400'+level[2],width,height,framerate:fps,bitrate:bitrate*1000,
     hardwareAcceleration:'prefer-hardware',latencyMode:'realtime',avc:{format:'avc'},
     bitrateMode:mode==='cbr'?'constant':'variable'};
@@ -63,7 +64,7 @@ async function timed(work) {
   let timer;
   try {
     return await Promise.race([work,new Promise((_,reject)=>{
-      timer=setTimeout(()=>reject(Error('Кодировщик GPU не отвечает.')),10000);
+      timer=setTimeout(()=>reject(Error(kText('Кодировщик GPU не отвечает.'))),10000);
     })]);
   } finally {clearTimeout(timer);}
 }
@@ -111,7 +112,7 @@ export class GpuRecorder extends EventTarget {
       return;
     }
     if(!globalThis.VideoEncoder || !(await VideoEncoder.isConfigSupported(this.config)).supported)
-      throw Error('GPU H.264 недоступен для этого режима. Выберите другой кодировщик или уменьшите FPS.');
+      throw Error(kText('GPU H.264 недоступен для этого режима. Выберите другой кодировщик или уменьшите FPS.'));
     const session=this.#session={owners:new Set([this]),last:0};
     this.#encoder=new VideoEncoder({
       output:(chunk,meta)=>{
@@ -132,7 +133,7 @@ export class GpuRecorder extends EventTarget {
     try {this.#encoder.encode(sample,{keyFrame:true});} finally {sample.close();}
     await timed(this.#encoder.flush());
     if(this.#error)throw this.#error;
-    if(!this.#description)throw Error('GPU не вернул параметры H.264.');
+    if(!this.#description)throw Error(kText('GPU не вернул параметры H.264.'));
     this.#priming=false;
   }
 
@@ -147,15 +148,15 @@ export class GpuRecorder extends EventTarget {
     if(desc) {
       const next=new Uint8Array(desc);
       if(this.frames && (next.length!==this.#description.length || next.some((v,i)=>v!==this.#description[i])))
-        throw Error('Параметры видеопотока изменились во время записи.');
+        throw Error(kText('Параметры видеопотока изменились во время записи.'));
       this.#description=next;
     }
     if(this.#priming || this.#error)return;
     if(!this.frames) {
-      if(chunk.type!=='key')throw Error('Первый кадр H.264 должен быть ключевым.');
+      if(chunk.type!=='key')throw Error(kText('Первый кадр H.264 должен быть ключевым.'));
       this.#parts.push(avcHeader(this.settings,this.#description));
     }
-    if(chunk.timestamp<=this.#lastTimestamp)throw Error('Нарушена последовательность кадров GPU.');
+    if(chunk.timestamp<=this.#lastTimestamp)throw Error(kText('Нарушена последовательность кадров GPU.'));
     this.#lastTimestamp=chunk.timestamp;
     const data=avcCluster(chunk,this.#base);
     this.#parts.push(data);
@@ -250,7 +251,7 @@ export async function prepareGpuGroup(settings,outputs,pool=[]) {
   const failure=checks.find(check=>check.status==='rejected');
   if(failure) {
     group.forEach(rec=>rec?.close());
-    throw Error('Проверка GPU H.264. '+failure.reason.message+' Проверьте число одновременных записей.');
+    throw Error(kText('Проверка GPU H.264. ')+failure.reason.message+kText(' Проверьте число одновременных записей.'));
   }
   return group;
 }

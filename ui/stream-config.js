@@ -1,34 +1,35 @@
+import { kText, kFmt } from './i18n.js';
 import { chatPlatform, readChatSettings } from './chat-routing.js';
 
 export const streamEncoders = {
-  auto: 'Автоматически',
-  libx264: 'x264 · процессор',
+  auto: kText('Автоматически'),
+  libx264: kText('x264 · процессор'),
   h264_nvenc: 'NVIDIA NVENC',
   h264_qsv: 'Intel Quick Sync',
   h264_amf: 'AMD AMF',
 };
-export const streamPresets = { fast: 'Скорость', balanced: 'Баланс', quality: 'Качество' };
+export const streamPresets = { fast: kText('Скорость'), balanced: kText('Баланс'), quality: kText('Качество') };
 // Keep the catalog URL as the saved server ID so older profiles keep their region.
 const twitchServer = (label, catalog, secure = `${catalog}.live-video.net`) => [
   label, `rtmps://${catalog}.live-video.net:443/app`, `rtmps://${secure}:443/app`,
 ];
 export const streamPlatforms = {
   twitch: { label: 'Twitch', audio: 160, maxAudio: 160, maxHeight: 1080, cap: 6000, servers: [
-    twitchServer('Автовыбор Twitch', 'ingest.global-contribute', 'live.twitch.tv'),
-    twitchServer('Франкфурт', 'euc10.contribute', 'live-fra.twitch.tv'),
-    twitchServer('Стокгольм', 'eun10.contribute', 'live-arn.twitch.tv'),
-    twitchServer('Париж', 'euw30.contribute', 'live-cdg.twitch.tv'),
-    twitchServer('Ирландия', 'euw10.contribute'),
-    twitchServer('Токио', 'apn10.contribute', 'live-tyo.twitch.tv'),
-    twitchServer('Орегон', 'usw20.contribute', 'live-pdx.twitch.tv'),
-    twitchServer('Вирджиния', 'use10.contribute', 'live-iad.twitch.tv'),
+    twitchServer(kText('Автовыбор Twitch'), 'ingest.global-contribute', 'live.twitch.tv'),
+    twitchServer(kText('Франкфурт'), 'euc10.contribute', 'live-fra.twitch.tv'),
+    twitchServer(kText('Стокгольм'), 'eun10.contribute', 'live-arn.twitch.tv'),
+    twitchServer(kText('Париж'), 'euw30.contribute', 'live-cdg.twitch.tv'),
+    twitchServer(kText('Ирландия'), 'euw10.contribute'),
+    twitchServer(kText('Токио'), 'apn10.contribute', 'live-tyo.twitch.tv'),
+    twitchServer(kText('Орегон'), 'usw20.contribute', 'live-pdx.twitch.tv'),
+    twitchServer(kText('Вирджиния'), 'use10.contribute', 'live-iad.twitch.tv'),
   ] },
   youtube: { label: 'YouTube Live', audio: 128, maxHeight: 2160, cap: 51000, servers: [
-    ['Основной · RTMPS', 'rtmps://a.rtmps.youtube.com:443/live2'],
+    [kText('Основной · RTMPS'), 'rtmps://a.rtmps.youtube.com:443/live2'],
   ], manual: true },
   kick: { label: 'KICK', audio: 160, maxHeight: 1080, cap: 8000, servers: [], manual: true },
   rutube: { label: 'RUTUBE', audio: 160, maxHeight: 1080, cap: 10000, servers: [], manual: true },
-  custom: { label: 'Другой сервер RTMP(S)', audio: 160, maxHeight: 2160, cap: 51000, servers: [], manual: true },
+  custom: { label: kText('Другой сервер RTMP(S)'), audio: 160, maxHeight: 2160, cap: 51000, servers: [], manual: true },
 };
 export const streamResolutions = [
   [426, 240], [640, 360], [768, 432], [854, 480], [960, 540], [1066, 600], [1152, 648],
@@ -105,15 +106,15 @@ export function twitchEndpoint(server, transport) {
 }
 
 export function audioSyncNotice(rate, suggested) {
-  return rate === suggested ? '' : `Выбран AAC ${rate} кбит/с, ориентир — ${suggested} кбит/с. На длинной записи или эфире возможна рассинхронизация при перегрузке, потере кадров или сбое устройства. Проверьте синхронизацию в тестовом прогоне.`;
+  return rate === suggested ? '' : kFmt`Выбран AAC ${rate} кбит/с, ориентир — ${suggested} кбит/с. На длинной записи или эфире возможна рассинхронизация при перегрузке, потере кадров или сбое устройства. Проверьте синхронизацию в тестовом прогоне.`;
 }
 
 const recommendations = [
-  { id: 'reserve', label: 'Запас по сети', description: 'Меньше трафика и нагрузки на кодировщик.',
+  { id: 'reserve', label: kText('Запас по сети'), description: kText('Меньше трафика и нагрузки на кодировщик.'),
     connection: .48, capacity: .48, fallback: 2100, limit: .57, detail: 1 },
-  { id: 'balance', label: 'Баланс', description: 'Средний битрейт с запасом на колебания сети.',
+  { id: 'balance', label: kText('Баланс'), description: kText('Средний битрейт с запасом на колебания сети.'),
     connection: .65, capacity: .63, fallback: 3800, limit: .79, detail: 1.13 },
-  { id: 'quality', label: 'Выше качество', description: 'Больше деталей или кадров в секунду.',
+  { id: 'quality', label: kText('Выше качество'), description: kText('Больше деталей или кадров в секунду.'),
     connection: .81, capacity: .76, fallback: 5100, limit: 1, detail: 1.28 },
 ];
 

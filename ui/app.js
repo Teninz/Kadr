@@ -1,6 +1,9 @@
+import { kText, kFmt } from './i18n.js';
 import { readObsStack } from './source-config.js';
 import { filterEditor, pluginManager } from './obs-plugins.js';
 import { pruneVideoFilters } from './obs-filter-runtime.js';
+import { renderBatch } from './render-batch.js';
+import { pruneKeys } from './video-key.js';
 import { asset, MediaSources, storeImport } from './media.js';
 import { mediaSources, packCollection, unpackCollection, remapMedia, retiredImports, shareable } from './collection-archive.js';
 import { captureFps, defaultBackground, defaultOutput, formats, frameRates, MAX_OUTPUTS, MAX_VIDEO_RATE,
@@ -46,11 +49,11 @@ import { captureHint, sourceCards, sourceCatalog, sourcePreview } from './source
 
 const $ = id => document.getElementById(id);
 const types = {
-  display: 'Захват экрана или окна', game: 'Игра', chat: 'Чат Twitch', camera: 'Устройство захвата видео',
-  image: 'Изображение', media: 'Медиаисточник', browser: 'Браузер / виджет', text: 'Текст', color: 'Источник цвета',
-  microphone: 'Захват входного аудиопотока', system: 'Захват системного звука',
-  application: 'Звук приложения',
-  'obs-plugin': 'Видеоисточник из плагина OBS',
+  display: kText('Захват экрана или окна'), game: kText('Игра'), chat: kText('Чат Twitch'), camera: kText('Устройство захвата видео'),
+  image: kText('Изображение'), media: kText('Медиаисточник'), browser: kText('Браузер / виджет'), text: kText('Текст'), color: kText('Источник цвета'),
+  microphone: kText('Захват входного аудиопотока'), system: kText('Захват системного звука'),
+  application: kText('Звук приложения'),
+  'obs-plugin': kText('Видеоисточник из плагина OBS'),
 };
 const glyphs = { display: '▣', game: '⌖', chat: '≡', camera: '◩', image: '▧', media: '▶', browser: '◎', text: 'T', color: '◼', microphone: '♪', system: '♫', 'obs-plugin': '◇' };
 glyphs.application = '♬';
@@ -67,9 +70,9 @@ const color = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallb
 const defaultSettings = { width: 1920, height: 1080, outputWidth: 1920, outputHeight: 1080, fps: 30, fpsMode: 'preset',
   bitrate: 7000, rateMode: 'auto', rateProfile: 'balance', snapEnabled: true };
 const backgroundColors = [
-  ['Чёрный', '#000000'], ['Белый', '#ffffff'], ['Хромакей · зелёный', '#00ff00'],
-  ['Хромакей · синий', '#0000ff'], ['Хромакей · пурпурный', '#ff00ff'], ['Хромакей · красный', '#ff0000'],
-  ['Хромакей · голубой', '#00ffff'], ['Хромакей · жёлтый', '#ffff00'],
+  [kText('Чёрный'), '#000000'], [kText('Белый'), '#ffffff'], [kText('Хромакей · зелёный'), '#00ff00'],
+  [kText('Хромакей · синий'), '#0000ff'], [kText('Хромакей · пурпурный'), '#ff00ff'], [kText('Хромакей · красный'), '#ff0000'],
+  [kText('Хромакей · голубой'), '#00ffff'], [kText('Хромакей · жёлтый'), '#ffff00'],
 ];
 function makeScene(title) {
   const sceneId = id();
@@ -84,7 +87,7 @@ const cameraSizes = ['640x480', '1280x720', '1920x1080'];
 
 function readProject(input) {
   if (input?.version !== 1 || !Array.isArray(input.scenes) || !input.scenes.length) {
-    throw Error('Ожидается коллекция сцен OBS Workbench в формате версии 1.');
+    throw Error(kText('Ожидается коллекция сцен OBS Workbench в формате версии 1.'));
   }
   const recording = readRecording(input.recording);
   const ids = new Set(recording.defaultAudio.map(source => source.id));
@@ -94,7 +97,7 @@ function readProject(input) {
     return candidate;
   };
   const scenes = input.scenes.slice(0, 100).map(scene => ({
-    id: uniqueId(scene?.id), name: name(scene?.name, 'Сцена'),
+    id: uniqueId(scene?.id), name: name(scene?.name, kText('Сцена')),
     drawings: readDrawingLayers(scene?.drawings),
     sources: Array.isArray(scene?.sources) ? scene.sources.slice(0, 100).filter(source => Object.hasOwn(types, source?.type)).map(source => ({
       id: uniqueId(source.id), name: name(source.name, types[source.type]), type: source.type,
@@ -192,7 +195,7 @@ try {
 } catch (error) {
   loadError = error.message;
 }
-project ??= { version: 1, scenes: [makeScene('Сцена')], settings: { ...defaultSettings, ...readTransitionSettings() } };
+project ??= { version: 1, scenes: [makeScene(kText('Сцена'))], settings: { ...defaultSettings, ...readTransitionSettings() } };
 project.selectedId ??= project.scenes[0].id;
 project.recording ??= sharedRecordingSettings(readRecording());
 project.mixerOrder ??= [];
@@ -243,7 +246,7 @@ const sourceScene = output => project.scenes.find(scene => scene.id === output.s
 const outputScene = output => resolveOutput(sourceScene(output), output);
 const media = new MediaSources((sourceId, error) => {
   if (!allSources().some(source => source.id === sourceId)) return;
-  message(error || 'Захват остановлен. Подключите источник в списке слева.', Boolean(error));
+  message(error || kText('Захват остановлен. Подключите источник в списке слева.'), Boolean(error));
   refresh();
 }, (sourceId, event) => {
   const source = allSources().find(item => item.id === sourceId);
@@ -314,7 +317,7 @@ function save() {
     localStorage.setItem(storageKey, JSON.stringify(project));
     if (project.recording.globalKeys.length || registered.size) syncKeys();
   } catch (error) {
-    message(`Не удалось сохранить коллекцию. ${error.message}`, true);
+    message(kFmt`Не удалось сохранить коллекцию. ${error.message}`, true);
   }
 }
 
@@ -346,9 +349,9 @@ function showTheme(theme) {
   window.kadrDesktop?.setTheme(theme);
   const switcher = $('theme-switch');
   const light = theme === 'light';
-  switcher.setAttribute('aria-label', light ? 'Включить тёмную тему' : 'Включить светлую тему');
+  switcher.setAttribute('aria-label', light ? kText('Включить тёмную тему') : kText('Включить светлую тему'));
   switcher.title = switcher.getAttribute('aria-label');
-  $('theme-label').textContent = light ? 'Тёмная тема' : 'Светлая тема';
+  $('theme-label').textContent = light ? kText('Тёмная тема') : kText('Светлая тема');
 }
 
 function element(tag, className, text) {
@@ -466,12 +469,12 @@ async function switchWorkspace(scene, stage, nextCanvas = canvasId, confirmed = 
       if (!['recording', 'paused'].includes(recorder.phase)) return releaseDevices('next');
       const review = checkAudio(scene, stage);
       if (review.risk) {
-        openDialog('Проверка звука · ' + stage.name, [review.panel,
-          element('p', 'settings-note', 'Текущий этап продолжится до подтверждения. Для изменения назначений завершите запись.')],
+        openDialog(kText('Проверка звука · ') + stage.name, [review.panel,
+          element('p', 'settings-note', kText('Текущий этап продолжится до подтверждения. Для изменения назначений завершите запись.'))],
           () => {
-            if (!['recording', 'paused'].includes(recorder.phase)) throw Error('Запись завершена.');
+            if (!['recording', 'paused'].includes(recorder.phase)) throw Error(kText('Запись завершена.'));
             return switchWorkspace(scene, stage, nextCanvas, true);
-          }, 'Перейти с текущим звуком', false, () => releaseDevices('next'));
+          }, kText('Перейти с текущим звуком'), false, () => releaseDevices('next'));
         return;
       }
     }
@@ -495,7 +498,7 @@ async function switchWorkspace(scene, stage, nextCanvas = canvasId, confirmed = 
   save();
   activateCanvas(nextCanvas);
   updateRecordControls();
-  if (taking) message(`Записывается этап «${stage.name}» · ${scene.name}.`);
+  if (taking) message(kFmt`Записывается этап «${stage.name}» · ${scene.name}.`);
 }
 
 function activateCanvas(nextId) {
@@ -523,15 +526,15 @@ function refreshStages() {
   const summary = $('routing-record-summary');
   const canvases = stageCanvases(scene, stage);
   const count = canvases.length;
-  const label = !count ? 'Выберите холсты' : ({
-    recording: 'Идёт запись · ' + count, paused: 'На паузе · ' + count,
-    starting: 'Подготовка…', saving: 'Сохранение…',
-  })[recorder.phase] ?? `${count} ${count === 1 ? 'холст' : count < 5 ? 'холста' : 'холстов'} для записи`;
+  const label = !count ? kText('Выберите холсты') : ({
+    recording: kText('Идёт запись · ') + count, paused: kText('На паузе · ') + count,
+    starting: kText('Подготовка…'), saving: kText('Сохранение…'),
+  })[recorder.phase] ?? kFmt`${count} ${count === 1 ? kText('холст') : count < 5 ? kText('холста') : kText('холстов')} для записи`;
   summary.dataset.phase = recorder.phase;
   if (summary.textContent !== label) summary.textContent = label;
   summary.dataset.armed = Boolean(count);
-  summary.title = count ? canvases.map(canvas => canvas === mainCanvas(scene) ? 'Основной' : canvas.name).join(', ')
-    : 'Отметьте нужные холсты на вкладках перед началом записи';
+  summary.title = count ? canvases.map(canvas => canvas === mainCanvas(scene) ? kText('Основной') : canvas.name).join(', ')
+    : kText('Отметьте нужные холсты на вкладках перед началом записи');
   select.disabled = recorder.switching || ['starting', 'saving'].includes(recorder.phase);
   $('add-stage').disabled = $('stage-options').disabled = recorder.phase !== 'idle';
 }
@@ -546,14 +549,14 @@ $('stage-select').addEventListener('change', event => {
 function editStage(previous) {
   if (recorder.phase !== 'idle') return;
   const scene = selected();
-  const title = nameInput(previous?.name ?? `Этап ${scene.stages.length + 1}`);
-  openDialog(previous ? 'Переименовать этап' : 'Добавить этап', [
-    field('Название', title),
-    ...(previous ? [] : [element('p', 'settings-note', 'На новом этапе будет тот же набор холстов. Включённые холсты можно изменить независимо.')]),
+  const title = nameInput(previous?.name ?? kFmt`Этап ${scene.stages.length + 1}`);
+  openDialog(previous ? kText('Переименовать этап') : kText('Добавить этап'), [
+    field(kText('Название'), title),
+    ...(previous ? [] : [element('p', 'settings-note', kText('На новом этапе будет тот же набор холстов. Включённые холсты можно изменить независимо.'))]),
   ], () => {
-    const label = name(title.value, 'Этап');
+    const label = name(title.value, kText('Этап'));
     if (scene.stages.some(stage => stage !== previous && stage.name.toLocaleLowerCase() === label.toLocaleLowerCase())) {
-      throw Error('У этой сцены уже есть этап с таким названием.');
+      throw Error(kText('У этой сцены уже есть этап с таким названием.'));
     }
     if (previous) previous.name = label;
     else {
@@ -563,7 +566,7 @@ function editStage(previous) {
     }
     save();
     updateRecordControls();
-  }, previous ? 'Сохранить' : 'Создать');
+  }, previous ? kText('Сохранить') : kText('Создать'));
   title.select();
 }
 
@@ -574,13 +577,13 @@ $('stage-options').addEventListener('click', event => {
   const stage = currentStage(scene);
   delete $('popup').dataset.menu;
   openPopup([
-    ['Переименовать этап…', () => editStage(stage)],
-    ['Удалить этап…', () => openDialog('Удалить этап?', [element('p', '', `Удалить этап «${stage.name}» из сцены «${scene.name}»?`)], () => {
+    [kText('Переименовать этап…'), () => editStage(stage)],
+    [kText('Удалить этап…'), () => openDialog(kText('Удалить этап?'), [element('p', '', kFmt`Удалить этап «${stage.name}» из сцены «${scene.name}»?`)], () => {
       scene.stages.splice(scene.stages.indexOf(stage), 1);
       scene.stageId = scene.stages[0].id;
       save();
       updateRecordControls();
-    }, 'Удалить'), scene.stages.length < 2],
+    }, kText('Удалить')), scene.stages.length < 2],
   ], event.currentTarget);
 });
 
@@ -592,7 +595,7 @@ function toggleCanvasRecording(target, stage) {
   if (recorder.phase !== 'idle' || !selected().outputs.includes(target) || currentStage(selected()) !== stage) return;
   if (stage.canvasIds.includes(target.id)) stage.canvasIds = stage.canvasIds.filter(id => id !== target.id);
   else if (stage.canvasIds.length < MAX_OUTPUTS) stage.canvasIds.push(target.id);
-  else return message('На одном этапе можно записывать до пяти холстов одновременно.', true);
+  else return message(kText('На одном этапе можно записывать до пяти холстов одновременно.'), true);
   save();
   updateRecordControls();
 }
@@ -604,7 +607,7 @@ function refreshCanvasTabs() {
   const idle = recorder.phase === 'idle';
   const list = $('canvas-tabs');
   const focused = document.activeElement?.dataset.canvasControl;
-  const tabs = [[null, 'Основной', stage.canvasIds.includes(first.id)],
+  const tabs = [[null, kText('Основной'), stage.canvasIds.includes(first.id)],
     ...scene.outputs.slice(1).map(item => [item, item.name, stage.canvasIds.includes(item.id)])];
   const signature = JSON.stringify([scene.id, stage.id, canvasId, recorder.phase, tabs.map(([item, title, enabled]) => [item?.id, title, enabled])]);
   if (list.dataset.signature !== signature) {
@@ -624,9 +627,9 @@ function refreshCanvasTabs() {
       arm.disabled = !idle;
       arm.setAttribute('aria-pressed', enabled);
       arm.dataset.phase = enabled ? recorder.phase : 'off';
-      const state = enabled ? ({ recording: 'Идёт запись', paused: 'На паузе', saving: 'Сохраняется', starting: 'Подготовка' })[recorder.phase] ?? 'Выбран для записи' : 'Вне записи';
-      arm.setAttribute('aria-label', `Холст «${title}» · ${state}`);
-      arm.title = state + (idle ? (enabled ? ' · Исключить из этапа' : ' · Включить в этап') : '');
+      const state = enabled ? ({ recording: kText('Идёт запись'), paused: kText('На паузе'), saving: kText('Сохраняется'), starting: kText('Подготовка') })[recorder.phase] ?? kText('Выбран для записи') : kText('Вне записи');
+      arm.setAttribute('aria-label', kFmt`Холст «${title}» · ${state}`);
+      arm.title = state + (idle ? (enabled ? kText(' · Исключить из этапа') : kText(' · Включить в этап')) : '');
       if (enabled && recorder.phase !== 'recording') arm.append(symbol(recorder.phase === 'paused' ? 'pause' : 'check'));
       arm.onclick = () => toggleCanvasRecording(item ?? first, stage);
       bindContextMenu(tab, open, point => canvasMenu(item ?? first, open, point));
@@ -659,7 +662,7 @@ $('canvas-list').onclick = event => {
   $('popup').dataset.menu = 'canvases';
   openPopup(selected().outputs.map((item, index) => {
     const key = index ? item.id : null;
-    return [index ? item.name : 'Основной', () => activateCanvas(key), key === canvasId];
+    return [index ? item.name : kText('Основной'), () => activateCanvas(key), key === canvasId];
   }), event.currentTarget);
 };
 
@@ -667,17 +670,17 @@ function addCanvas() {
   if (recorder.phase !== 'idle') return;
   const scene = selected();
   const stage = currentStage(scene);
-  const title = nameInput(`Холст ${scene.outputs.length + 1}`);
-  openDialog('Добавить холст записи', [field('Название', title),
-    element('p', 'settings-note', `Холст будет доступен на всех этапах сцены «${scene.name}».`)], () => {
+  const title = nameInput(kFmt`Холст ${scene.outputs.length + 1}`);
+  openDialog(kText('Добавить холст записи'), [field(kText('Название'), title),
+    element('p', 'settings-note', kFmt`Холст будет доступен на всех этапах сцены «${scene.name}».`)], () => {
     const sourceIds = scene.sources.filter(source => source.visible && !audioOnly(source)).map(source => source.id);
-    const output = { ...defaultOutput(), name: name(title.value, 'Холст'), kind: 'layers', sceneId: scene.id, sourceIds };
+    const output = { ...defaultOutput(), name: name(title.value, kText('Холст')), kind: 'layers', sceneId: scene.id, sourceIds };
     scene.outputs.push(output);
     if (sourceIds.length && stage.canvasIds.length < MAX_OUTPUTS) stage.canvasIds.push(output.id);
     save();
     activateCanvas(output.id);
     updateRecordControls();
-  }, 'Создать');
+  }, kText('Создать'));
   title.select();
 }
 
@@ -687,10 +690,10 @@ function editCanvasLayers(output = activeCanvas()) {
   if (!owner.outputs.includes(output)) return;
   const stage = currentStage(owner);
   const scene = sourceScene(output);
-  if (!scene) return message('Выберите сцену для этого холста в настройках параллельной записи.', true);
+  if (!scene) return message(kText('Выберите сцену для этого холста в настройках параллельной записи.'), true);
   const included = new Set(output.sourceIds);
   const entries = scene.sources.filter(source => !audioOnly(source)).map(source => ({ source, label: types[source.type] }));
-  if (!entries.length) return message(`Добавьте видеоисточники в сцену «${scene.name}», затем выберите их для холста.`, true);
+  if (!entries.length) return message(kFmt`Добавьте видеоисточники в сцену «${scene.name}», затем выберите их для холста.`, true);
   const ids = new Set(entries.filter(({ source }) => included.has(source.id)).map(({ source }) => source.id));
   const cards = sourceCards(entries, { glyphs, paint: paintSourcePreview, multiple: true,
     selected: source => ids.has(source.id), press(source) {
@@ -698,9 +701,9 @@ function editCanvasLayers(output = activeCanvas()) {
       else ids.add(source.id);
     } });
   const layers = element('div', 'source-layer-catalog');
-  layers.append(element('p', '', `Выберите источники сцены «${scene.name}» для этого холста.`), cards);
-  openDialog(`Источники холста «${output.name}»`, [layers], () => {
-    const finish = startEdit('Состав холста', true, output);
+  layers.append(element('p', '', kFmt`Выберите источники сцены «${scene.name}» для этого холста.`), cards);
+  openDialog(kFmt`Источники холста «${output.name}»`, [layers], () => {
+    const finish = startEdit(kText('Состав холста'), true, output);
     output.sourceIds = [...ids];
     output.layout = output.layout.filter(layer => ids.has(layer.id));
     if (!ids.size && output.background === defaultBackground && !output.recordDrawings) excludeCanvas(owner, output);
@@ -709,28 +712,28 @@ function editCanvasLayers(output = activeCanvas()) {
     finish();
     refresh();
     updateRecordControls();
-  }, 'Применить', true);
+  }, kText('Применить'), true);
 }
 
 function duplicateItem(scene, canvas) {
   if (recorder.phase !== 'idle' || !project.scenes.includes(scene)) return;
   const items = canvas ? scene.outputs : project.scenes;
   const main = canvas === mainCanvas(scene);
-  const base = (main ? 'Основной' : (canvas ?? scene).name).slice(0, 76);
+  const base = (main ? kText('Основной') : (canvas ?? scene).name).slice(0, 76);
   const exists = value => items.some(item => item.name.toLowerCase() === value.toLowerCase());
-  let initial = base + ' · копия';
-  for (let i = 2; exists(initial); i++) initial = base + ' · копия ' + i;
+  let initial = base + kText(' · копия');
+  for (let i = 2; exists(initial); i++) initial = base + kText(' · копия ') + i;
   const title = nameInput(initial);
-  const note = canvas ? 'Расположение слоёв можно менять независимо. Источники и их свойства общие. Отметьте новую вкладку, чтобы включить её в запись.'
-    : 'В копии будут свои источники, холсты и этапы. Экран и окна потребуется выбрать заново. Исходная сцена останется активной.';
-  openDialog(canvas ? 'Дублировать холст' : 'Дублировать сцену', [
-    field('Название', title), element('p', 'settings-note', note),
+  const note = canvas ? kText('Расположение слоёв можно менять независимо. Источники и их свойства общие. Отметьте новую вкладку, чтобы включить её в запись.')
+    : kText('В копии будут свои источники, холсты и этапы. Экран и окна потребуется выбрать заново. Исходная сцена останется активной.');
+  openDialog(canvas ? kText('Дублировать холст') : kText('Дублировать сцену'), [
+    field(kText('Название'), title), element('p', 'settings-note', note),
   ], async () => {
-    if (recorder.phase !== 'idle' || !items.includes(canvas ?? scene)) throw Error('Дублирование сейчас недоступно.');
+    if (recorder.phase !== 'idle' || !items.includes(canvas ?? scene)) throw Error(kText('Дублирование сейчас недоступно.'));
     const value = title.value.trim();
-    if (!value || exists(value)) throw Error('Задайте уникальное название.');
+    if (!value || exists(value)) throw Error(kText('Задайте уникальное название.'));
     if (!canvas) {
-      if (project.scenes.length >= 100) throw Error('Коллекция уже содержит 100 сцен.');
+      if (project.scenes.length >= 100) throw Error(kText('Коллекция уже содержит 100 сцен.'));
       const copy = copyScene(scene, value);
       project.scenes.splice(project.scenes.indexOf(scene) + 1, 0, copy);
       save();
@@ -749,14 +752,14 @@ function duplicateItem(scene, canvas) {
       if (canvas.audioMode === 'mix') {
         const sourceIds = programAudioSources(scene).filter(canCarryAudio).map(source => source.id);
         copy.audioMode = sourceIds.length ? 'tracks' : 'off';
-        copy.tracks = [{ name: 'Общий звук', sourceIds }];
+        copy.tracks = [{ name: kText('Общий звук'), sourceIds }];
       }
     } else if (copy.fill) saveOutputLayout(copy, outputScene(canvas));
     scene.outputs.splice(scene.outputs.indexOf(canvas) + 1, 0, copy);
     save();
     activateCanvas(copy.id);
     updateRecordControls();
-  }, 'Создать копию');
+  }, kText('Создать копию'));
   title.select();
 }
 
@@ -770,23 +773,23 @@ async function interactWithObsSource(source) {
   if (!media.resources.has(source.id)) await reconnectSource(source);
   const resource = media.resources.get(source.id);
   if (!resource?.obsInput) return;
-  openDialog(`Взаимодействие · ${source.name}`, [obsInteraction(resource)], () => {}, 'Готово', true);
+  openDialog(kFmt`Взаимодействие · ${source.name}`, [obsInteraction(resource)], () => {}, kText('Готово'), true);
 }
 
 function renameCanvas(scene, output) {
   if (recorder.phase !== 'idle' || !scene.outputs.includes(output) || output === mainCanvas(scene)) return;
   const title = nameInput(output.name);
-  openDialog('Переименовать холст', [field('Название', title)], () => {
-    output.name = name(title.value, 'Холст');
+  openDialog(kText('Переименовать холст'), [field(kText('Название'), title)], () => {
+    output.name = name(title.value, kText('Холст'));
     save();
     refresh();
-  }, 'Применить');
+  }, kText('Применить'));
   title.select();
 }
 
 function deleteCanvas(scene, output) {
   if (recorder.phase !== 'idle' || !scene.outputs.includes(output) || output === mainCanvas(scene)) return;
-  openDialog('Удалить холст?', [element('p', '', `Удалить вкладку «${output.name}»?`)], () => {
+  openDialog(kText('Удалить холст?'), [element('p', '', kFmt`Удалить вкладку «${output.name}»?`)], () => {
     const showing = selected() === scene && activeCanvas() === output;
     scene.outputs = scene.outputs.filter(item => item !== output);
     layerHistory.clear();
@@ -795,7 +798,7 @@ function deleteCanvas(scene, output) {
     save();
     if (showing) activateCanvas(null);
     updateRecordControls();
-  }, 'Удалить');
+  }, kText('Удалить'));
 }
 
 function canvasMenu(output, anchor, point) {
@@ -809,20 +812,20 @@ function canvasMenu(output, anchor, point) {
   const recording = stage.canvasIds.includes(output.id);
   delete $('popup').dataset.menu;
   openPopup([
-    ['Открыть предпросмотр', () => activateCanvas(selectedId), selectedId === canvasId],
-    [recording ? `Исключить из записи · ${stage.name}` : `Записывать на этапе «${stage.name}»`, () => toggleCanvasRecording(output, stage), !idle, '', 'output'],
-    ['Звук и формат файла…', () => settings('parallel', output.id), !idle || streamer.phase !== 'idle'],
-    ['Дублировать холст…', () => duplicateItem(scene, output), !idle],
+    [kText('Открыть предпросмотр'), () => activateCanvas(selectedId), selectedId === canvasId],
+    [recording ? kFmt`Исключить из записи · ${stage.name}` : kFmt`Записывать на этапе «${stage.name}»`, () => toggleCanvasRecording(output, stage), !idle, '', 'output'],
+    [kText('Звук и формат файла…'), () => settings('parallel', output.id), !idle || streamer.phase !== 'idle'],
+    [kText('Дублировать холст…'), () => duplicateItem(scene, output), !idle],
     null,
-    ['Цвет подложки…', () => canvasBackgroundMenu(output, anchor, point)],
-    [output.recordDrawings ? 'Отключить рисунки в записи' : 'Включить рисунки в запись', () => toggleCanvasDrawings(output)],
+    [kText('Цвет подложки…'), () => canvasBackgroundMenu(output, anchor, point)],
+    [output.recordDrawings ? kText('Отключить рисунки в записи') : kText('Включить рисунки в запись'), () => toggleCanvasDrawings(output)],
     ...(!main ? [
       null,
-      ['Выбрать слои…', () => editCanvasLayers(output), !idle || output.kind !== 'layers'],
-      ['Переименовать холст…', () => renameCanvas(scene, output), !idle],
-      ['Переместить влево', () => move(scene.outputs, output, -1), !idle || index <= 1],
-      ['Переместить вправо', () => move(scene.outputs, output, 1), !idle || index === scene.outputs.length - 1],
-      ['Удалить холст…', () => deleteCanvas(scene, output), !idle, '', 'danger'],
+      [kText('Выбрать слои…'), () => editCanvasLayers(output), !idle || output.kind !== 'layers'],
+      [kText('Переименовать холст…'), () => renameCanvas(scene, output), !idle],
+      [kText('Переместить влево'), () => move(scene.outputs, output, -1), !idle || index <= 1],
+      [kText('Переместить вправо'), () => move(scene.outputs, output, 1), !idle || index === scene.outputs.length - 1],
+      [kText('Удалить холст…'), () => deleteCanvas(scene, output), !idle, '', 'danger'],
     ] : []),
   ], anchor, point);
 }
@@ -854,7 +857,7 @@ $('canvas-record-drawings').addEventListener('click', () => toggleCanvasDrawings
 function canvasBackgroundMenu(output, anchor, point) {
   const background = output.background;
   const set = value => {
-    const finish = startEdit('Фон холста', false, output === mainCanvas(selected()) ? null : output);
+    const finish = startEdit(kText('Фон холста'), false, output === mainCanvas(selected()) ? null : output);
     output.background = value;
     finish();
     updateBackgroundSwatch();
@@ -863,9 +866,9 @@ function canvasBackgroundMenu(output, anchor, point) {
   delete $('popup').dataset.menu;
   openPopup([
     ...backgroundColors.map(([title, value]) => [`${title}${background === value ? ' ✓' : ''}`, () => set(value), false, value]),
-    ['Свой цвет…', () => {
+    [kText('Свой цвет…'), () => {
       const control = input('color', background);
-      openDialog('Цвет подложки холста', [field('Цвет', control)], () => set(control.value), 'Применить');
+      openDialog(kText('Цвет подложки холста'), [field(kText('Цвет'), control)], () => set(control.value), kText('Применить'));
     }],
   ], anchor, point);
 }
@@ -904,15 +907,15 @@ function copyLayers() {
   if (!layers.length) return;
   clipboardLayers = structuredClone(layers);
   collectLayers();
-  message('Скопировано слоёв · ' + layers.length);
+  message(kText('Скопировано слоёв · ') + layers.length);
 }
 
 function pasteLayers(duplicate = false) {
   const originals = duplicate ? layerSelection() : clipboardLayers;
   if (!originals.length || drag) return;
-  if (activeCanvas()) return message('Вставьте копию на основной холст, затем выберите её в слоях записи.', true);
+  if (activeCanvas()) return message(kText('Вставьте копию на основной холст, затем выберите её в слоях записи.'), true);
   const scene = selected();
-  if (originals.length + scene.sources.length > 100) return message('Лимит сцены — 100 источников.', true);
+  if (originals.length + scene.sources.length > 100) return message(kText('Лимит сцены — 100 источников.'), true);
   const names = new Set(scene.sources.map(source => source.name));
   const groups = new Map();
   const copies = structuredClone(originals);
@@ -936,13 +939,13 @@ function pasteLayers(duplicate = false) {
       source.widgetAudio = false;
     }
   }
-  changeLayers(duplicate ? 'Дублирование' : 'Вставка', () => {
+  changeLayers(duplicate ? kText('Дублирование') : kText('Вставка'), () => {
     scene.sources.unshift(...copies);
     setSelection(copies.map(s => s.id));
   });
   void restoreSources(copies.filter(s => assetType(s.type)));
-  message('Добавлено копий · ' + copies.length + (copies.some(s => liveType(s) || externalVideo(s)) ? '. Подключите их в списке источников.' : '')
-    + (copies.some(canCarryAudio) ? ' Звук копий выключен.' : ''));
+  message(kText('Добавлено копий · ') + copies.length + (copies.some(s => liveType(s) || externalVideo(s)) ? kText('. Подключите их в списке источников.') : '')
+    + (copies.some(canCarryAudio) ? kText(' Звук копий выключен.') : ''));
 }
 
 function selectSource(source, event = {}) {
@@ -967,26 +970,26 @@ function groupLayers(rename) {
   if (layers.length < 2 && !rename) return;
   const items = canvasScene().sources;
   const groups = new Set(items.map(s => s.groupId).filter(Boolean));
-  const title = nameInput(rename?.groupName || 'Группа ' + (groups.size + 1));
+  const title = nameInput(rename?.groupName || kText('Группа ') + (groups.size + 1));
   title.maxLength = 60;
-  openDialog(rename ? 'Переименовать группу' : 'Сгруппировать источники',
-    [field('Название группы', title), element('p','settings-note', 'Слоёв в группе · ' + layers.length)],
-    () => changeLayers(rename ? 'Название группы' : 'Группировка', () => {
+  openDialog(rename ? kText('Переименовать группу') : kText('Сгруппировать источники'),
+    [field(kText('Название группы'), title), element('p','settings-note', kText('Слоёв в группе · ') + layers.length)],
+    () => changeLayers(rename ? kText('Название группы') : kText('Группировка'), () => {
       const groupId = rename?.groupId || id();
-      const groupName = name(title.value, 'Группа').slice(0,60);
+      const groupName = name(title.value, kText('Группа')).slice(0,60);
       const index = items.indexOf(layers[0]);
       const rest = items.filter(s => !layers.includes(s));
       rest.splice(index, 0, ...layers);
       items.splice(0, items.length, ...rest);
       for (const source of layers) Object.assign(source, { groupId, groupName });
-    }), rename ? 'Сохранить' : 'Сгруппировать');
+    }), rename ? kText('Сохранить') : kText('Сгруппировать'));
   title.select();
 }
 
 function ungroupLayers() {
   const ids = new Set(layerSelection().map(s => s.groupId).filter(Boolean));
   if (!ids.size) return;
-  changeLayers('Разгруппировка', () => {
+  changeLayers(kText('Разгруппировка'), () => {
     for (const source of canvasScene().sources) if (ids.has(source.groupId)) Object.assign(source, groupFields());
   });
 }
@@ -995,29 +998,29 @@ function folderRow(entry) {
   const folder = element('div','layer-folder');
   const group = members(entry);
   const closed = collapsed.has(entry.groupId);
-  const toggle = tool(closed ? '▸' : '▾', closed ? 'Развернуть группу' : 'Свернуть группу', () => {
+  const toggle = tool(closed ? '▸' : '▾', closed ? kText('Развернуть группу') : kText('Свернуть группу'), () => {
     if (closed) collapsed.delete(entry.groupId); else collapsed.add(entry.groupId);
     refresh();
   });
   toggle.setAttribute('aria-expanded', !closed);
   const pick = () => selectLayers(group.map(s => s.id));
   const label = element('button','folder-name',entry.groupName + ' · ' + group.length);
-  label.title = 'Выделить группу «' + entry.groupName + '»';
+  label.title = kText('Выделить группу «') + entry.groupName + '»';
   label.onclick = pick;
   folder.oncontextmenu = event => {
     event.preventDefault();
     pick();
     delete $('popup').dataset.menu;
-    openPopup([['Переименовать группу…', () => groupLayers(entry)], ['Разгруппировать', ungroupLayers],
-      ['Удалить вместе со слоями…', deleteSource]], label, event);
+    openPopup([[kText('Переименовать группу…'), () => groupLayers(entry)], [kText('Разгруппировать'), ungroupLayers],
+      [kText('Удалить вместе со слоями…'), deleteSource]], label, event);
   };
   const enabled = group.some(s => s.visible);
   const locked = group.every(s => s.locked);
   folder.append(toggle, label,
-    tool(enabled ? 'eye' : 'hidden', enabled ? 'Скрыть группу' : 'Показать группу',
-      () => changeLayers('Видимость группы', () => group.forEach(s => { s.visible = !enabled; }))),
-    tool(locked ? 'lock' : 'unlock', locked ? 'Разблокировать группу' : 'Закрепить группу',
-      () => changeLayers('Блокировка группы', () => group.forEach(s => { s.locked = !locked; }))));
+    tool(enabled ? 'eye' : 'hidden', enabled ? kText('Скрыть группу') : kText('Показать группу'),
+      () => changeLayers(kText('Видимость группы'), () => group.forEach(s => { s.visible = !enabled; }))),
+    tool(locked ? 'lock' : 'unlock', locked ? kText('Разблокировать группу') : kText('Закрепить группу'),
+      () => changeLayers(kText('Блокировка группы'), () => group.forEach(s => { s.locked = !locked; }))));
   return folder;
 }
 
@@ -1038,21 +1041,21 @@ const quickSize = $('preview-format');
 quickSize.replaceChildren(...resolutions.map(size => new Option(size.replace('x',' × '),size)));
 function sizeTarget() {
   const s = project.settings;
-  if (activeCanvas()) return 'Запись всех холстов';
-  return s.width === s.outputWidth && s.height === s.outputHeight ? 'Холст и запись' : 'Основной холст';
+  if (activeCanvas()) return kText('Запись всех холстов');
+  return s.width === s.outputWidth && s.height === s.outputHeight ? kText('Холст и запись') : kText('Основной холст');
 }
 function syncQuickSize() {
   const s = project.settings;
   quickSize.value = activeCanvas() ? s.outputWidth+'x'+s.outputHeight : s.width+'x'+s.height;
   quickSize.disabled = recorder.phase !== 'idle' || streamer.phase !== 'idle' || preparingOutput.size > 0;
-  quickSize.title = quickSize.disabled ? 'Доступно после завершения записи и эфира' : sizeTarget()+' · изменить разрешение';
+  quickSize.title = quickSize.disabled ? kText('Доступно после завершения записи и эфира') : sizeTarget()+kText(' · изменить разрешение');
   quickSize.setAttribute('aria-label',quickSize.title);
 }
 quickSize.onchange = () => {
   const size=quickSize.value;
   syncQuickSize();
   if (quickSize.disabled || !resolutions.includes(size) || size===quickSize.value) return;
-  if (replayBuffer.active || outputs.camera || drag) return message('Завершите перемещение, буфер повтора или вывод виртуальной камеры перед сменой разрешения.',true);
+  if (replayBuffer.active || outputs.camera || drag) return message(kText('Завершите перемещение, буфер повтора или вывод виртуальной камеры перед сменой разрешения.'),true);
   const s=project.settings, target=sizeTarget();
   const [width,height]=size.split('x').map(Number);
   if (activeCanvas() || (s.width===s.outputWidth && s.height===s.outputHeight)) {
@@ -1072,7 +1075,7 @@ function refresh() {
   updateCanvasComposition();
   const editing = canvasScene();
   $('mini-scenes').replaceChildren(...project.scenes.map(s=>new Option(s.name,s.id,false,s===scene)));
-  $('mini-sources').replaceChildren(new Option(editing.sources.length?'Выбрать источник':'Нет источников',''),
+  $('mini-sources').replaceChildren(new Option(editing.sources.length?kText('Выбрать источник'):kText('Нет источников'),''),
     ...editing.sources.map(s=>new Option(s.name,s.id)));
   $('mini-sources').disabled=!editing.sources.length;
   const output = activeCanvas();
@@ -1089,7 +1092,7 @@ function refresh() {
     row.dataset.number = String(index + 1).padStart(2, '0');
     if (studio && entry.id === programId) {
       const marker = element('span', 'program-marker');
-      marker.title = 'В программе';
+      marker.title = kText('В программе');
       marker.setAttribute('aria-label', marker.title);
       marker.append(symbol('broadcast'));
       row.append(marker);
@@ -1109,7 +1112,7 @@ function refresh() {
   $('sources').replaceChildren(...editing.sources.flatMap(entry => {
     const connected = !(liveType(entry) || assetType(entry.type) || externalVideo(entry)) || media.resources.has(entry.id);
     const row = item(entry.id, entry.name, selection.has(entry.id), event => selectSource(entry, event));
-    row.querySelector('.item').title += ' · Ctrl или Shift для выбора нескольких слоёв';
+    row.querySelector('.item').title += kText(' · Ctrl или Shift для выбора нескольких слоёв');
     const glyph = element('span', 'source-kind');
     glyph.append(symbol(entry.type === 'system' ? 'speaker' : entry.type));
     glyph.title = types[entry.type];
@@ -1117,11 +1120,11 @@ function refresh() {
     row.classList.add('source-row');
     row.firstElementChild.replaceChildren(glyph, element('span', 'source-name', entry.name));
     row.append(
-      tool(entry.visible ? 'eye' : 'hidden', entry.visible ? 'Скрыть источник' : 'Показать источник', () => {
-        changeLayers('Видимость слоя', () => { entry.visible = !entry.visible; });
+      tool(entry.visible ? 'eye' : 'hidden', entry.visible ? kText('Скрыть источник') : kText('Показать источник'), () => {
+        changeLayers(kText('Видимость слоя'), () => { entry.visible = !entry.visible; });
       }, !entry.visible),
-      tool(entry.locked ? 'lock' : 'unlock', entry.locked ? 'Разблокировать источник' : 'Заблокировать источник', () => {
-        changeLayers('Блокировка слоя', () => { entry.locked = !entry.locked; });
+      tool(entry.locked ? 'lock' : 'unlock', entry.locked ? kText('Разблокировать источник') : kText('Заблокировать источник'), () => {
+        changeLayers(kText('Блокировка слоя'), () => { entry.locked = !entry.locked; });
       }, entry.locked),
     );
     row.addEventListener('dblclick', () => editCanvasSource(entry));
@@ -1134,11 +1137,11 @@ function refresh() {
       const source = output ? sourceScene(output)?.sources.find(source => source.id === entry.id) : entry;
       if (source) {
         const pending = pendingConnections.has(source);
-        const label = pending ? 'Подключение…' : source.type === 'game' ? 'Выбрать окно игры' : displayType(source) ? 'Выбрать экран или окно'
-          : externalVideo(source) ? 'Подключить видеоисточник' : assetType(source.type) ? 'Открыть файл' : source.type === 'camera' ? 'Подключить камеру' : 'Подключить звук';
+        const label = pending ? kText('Подключение…') : source.type === 'game' ? kText('Выбрать окно игры') : displayType(source) ? kText('Выбрать экран или окно')
+          : externalVideo(source) ? kText('Подключить видеоисточник') : assetType(source.type) ? kText('Открыть файл') : source.type === 'camera' ? kText('Подключить камеру') : kText('Подключить звук');
         const reconnect = element('button', 'source-reconnect', label);
         reconnect.type = 'button';
-        reconnect.title = source.captureLabel ? `Прошлый выбор: ${source.captureLabel}` : label;
+        reconnect.title = source.captureLabel ? kFmt`Прошлый выбор: ${source.captureLabel}` : label;
         reconnect.setAttribute('aria-label', `${label} · ${source.name}`);
         reconnect.disabled = pending;
         reconnect.onclick = () => reconnectSource(source).catch(error => message(error.message, true));
@@ -1154,9 +1157,9 @@ function refresh() {
   }));
   if (!editing.sources.length) {
     const empty = element('div', 'empty empty-sources');
-    empty.append(symbol('layers'), element('strong', '', output?.kind === 'program' ? 'Текущая программа' : 'Нет источников'));
+    empty.append(symbol('layers'), element('strong', '', output?.kind === 'program' ? kText('Текущая программа') : kText('Нет источников')));
     if (output?.kind !== 'program') {
-      const add = element('button', '', output ? 'Выбрать слои' : 'Добавить источник');
+      const add = element('button', '', output ? kText('Выбрать слои') : kText('Добавить источник'));
       add.onclick = () => $('source-tools').firstElementChild?.click();
       empty.append(add);
     }
@@ -1164,11 +1167,11 @@ function refresh() {
   }
   refreshSourceTools();
   $('scene-tools').replaceChildren(
-    tool('plus', 'Добавить сцену', addScene),
-    tool('bin', 'Удалить сцену', () => deleteScene(scene)),
-    tool('edit', 'Переименовать сцену', () => renameScene(selected())),
-    tool('↑', 'Переместить сцену вверх', () => move(project.scenes, scene, -1)),
-    tool('↓', 'Переместить сцену вниз', () => move(project.scenes, scene, 1)),
+    tool('plus', kText('Добавить сцену'), addScene),
+    tool('bin', kText('Удалить сцену'), () => deleteScene(scene)),
+    tool('edit', kText('Переименовать сцену'), () => renameScene(selected())),
+    tool('↑', kText('Переместить сцену вверх'), () => move(project.scenes, scene, -1)),
+    tool('↓', kText('Переместить сцену вниз'), () => move(project.scenes, scene, 1)),
   );
   $('scene-tools').children[1].disabled = project.scenes.length === 1 || recorder.phase !== 'idle';
   $('scene-tools').children[0].disabled = $('scene-tools').children[2].disabled = recorder.phase !== 'idle';
@@ -1200,10 +1203,10 @@ function refreshSourceTools() {
   const multi = selection.size > 1;
   $('source-actions').hidden = !source || multi;
   $('selection-actions').hidden = !multi;
-  $('selection-count').textContent = 'Слоёв · ' + selection.size;
+  $('selection-count').textContent = kText('Слоёв · ') + selection.size;
   $('selection-actions').querySelector('[data-action=layer-ungroup]').hidden = !layerSelection().some(s => s.groupId);
   $('quick-add').hidden = Boolean(source) || activeCanvas()?.kind === 'program';
-  $('quick-add').replaceChildren(symbol('plus'), activeCanvas() ? 'Выбрать слои' : 'Добавить источник');
+  $('quick-add').replaceChildren(symbol('plus'), activeCanvas() ? kText('Выбрать слои') : kText('Добавить источник'));
   for (const button of $('source-actions').querySelectorAll('button')) {
     const movesSource = button.id === 'align-source' || ['fit', 'transform'].includes(button.dataset.action);
     button.disabled = !source || (movesSource && (source.locked || audioOnly(source)));
@@ -1211,11 +1214,11 @@ function refreshSourceTools() {
   $('resize-mode').value = source?.stretch ? 'stretch' : 'fit';
   $('resize-mode').disabled = !source || source.locked || audioOnly(source);
   const sourceButtons = [
-    tool('plus', activeCanvas() ? 'Выбрать слои' : 'Добавить источник', () => activeCanvas() ? editCanvasLayers() : editSource()),
-    tool('bin', 'Удалить источник (Delete)', deleteSource),
-    tool('gear', 'Свойства источника', () => source && editCanvasSource(source)),
-    tool('↑', 'Поднять источник', () => move(scene.sources, source, -1)),
-    tool('↓', 'Опустить источник', () => move(scene.sources, source, 1)),
+    tool('plus', activeCanvas() ? kText('Выбрать слои') : kText('Добавить источник'), () => activeCanvas() ? editCanvasLayers() : editSource()),
+    tool('bin', kText('Удалить источник (Delete)'), deleteSource),
+    tool('gear', kText('Свойства источника'), () => source && editCanvasSource(source)),
+    tool('↑', kText('Поднять источник'), () => move(scene.sources, source, -1)),
+    tool('↓', kText('Опустить источник'), () => move(scene.sources, source, 1)),
   ];
   for (const button of sourceButtons.slice(1)) button.disabled = !source;
   sourceButtons[2].disabled ||= multi;
@@ -1344,9 +1347,9 @@ function refreshMixer() {
     slider.max = 20;
     slider.step = 0.5;
     slider.value = toDecibels(source.volume);
-    slider.setAttribute('aria-label', `Громкость: ${source.name}`);
+    slider.setAttribute('aria-label', kFmt`Громкость: ${source.name}`);
     const updateDb = () => {
-      db.textContent = source.volume ? `${toDecibels(source.volume).toFixed(1)} дБ` : '−∞ дБ';
+      db.textContent = source.volume ? kFmt`${toDecibels(source.volume).toFixed(1)} дБ` : kText('−∞ дБ');
       slider.setAttribute('aria-valuetext', db.textContent);
       slider.style.setProperty('--fader', `${(Number(slider.value) + 60) / 80 * 100}%`);
     };
@@ -1356,16 +1359,16 @@ function refreshMixer() {
       updateProgramAudio();
       save();
     });
-    const mute = tool(source.muted ? 'mute' : 'speaker', `${source.muted ? 'Включить' : 'Отключить'} звук: ${source.name}`, () => toggleMute(source), source.muted);
+    const mute = tool(source.muted ? 'mute' : 'speaker', kFmt`${source.muted ? kText('Включить') : kText('Отключить')} звук: ${source.name}`, () => toggleMute(source), source.muted);
     mute.classList.add('channel-mute');
-    const gear = tool('gear', `Настройки звука: ${source.name}`, event => {
+    const gear = tool('gear', kFmt`Настройки звука: ${source.name}`, event => {
       event.stopPropagation();
       audioMenu(source, gear);
     });
     gear.classList.add('channel-gear');
     const title = element('strong', '', source.name);
     title.title = source.name;
-    const grip = tool('grip', `Перетащить канал «${source.name}» (Alt+↑/↓)`, () => {});
+    const grip = tool('grip', kFmt`Перетащить канал «${source.name}» (Alt+↑/↓)`, () => {});
     grip.dataset.reorderHandle = '';
     grip.draggable = true;
     grip.classList.add('channel-grip');
@@ -1380,7 +1383,7 @@ function refreshMixer() {
     const meters = ['L', 'R'].map((side, index) => {
       const line = element('div', 'meter-line');
       const bar = element('div', 'meter');
-      bar.title = `${side} · шкала dBFS. Жёлтая зона от −20, красная от −9, отметка перегруза на 0.`;
+      bar.title = kFmt`${side} · шкала dBFS. Жёлтая зона от −20, красная от −9, отметка перегруза на 0.`;
       const scale = element('div', 'scale');
       const peak = element('div', 'peak');
       peak.hidden = true;
@@ -1397,7 +1400,7 @@ function refreshMixer() {
       const status = defaultAudio.status(source.id);
       if (status?.phase === 'ready') title.title = [source.name, status.name].filter(Boolean).join(' · ');
       else if (status && !status.exhausted) {
-        const text = status?.phase === 'offline' ? 'Недоступно' : 'Подключение…';
+        const text = status?.phase === 'offline' ? kText('Недоступно') : kText('Подключение…');
         const deviceName = audioDevices?.[source.kind]?.name;
         if (deviceName) title.title = deviceName + ' · ' + text;
         const indicator = element('span', 'device-status');
@@ -1407,9 +1410,9 @@ function refreshMixer() {
         top.append(indicator);
       }
     }
-    const indicators = [headphones.active && source.listen && canListen(source) && 'Слушаю',
-      source.sendLive === false && 'Без эфира',
-      project.streaming.provider === 'twitch' && project.twitchVod && source.sendVod === false && 'Без VOD'].filter(Boolean);
+    const indicators = [headphones.active && source.listen && canListen(source) && kText('Слушаю'),
+      source.sendLive === false && kText('Без эфира'),
+      project.streaming.provider === 'twitch' && project.twitchVod && source.sendVod === false && kText('Без VOD')].filter(Boolean);
     if (indicators.length) {
       const badge = element('span', 'route-indicator', indicators[0]);
       badge.title = indicators.join(' · ');
@@ -1426,7 +1429,7 @@ function refreshMixer() {
     if ((source.global || source.type === 'application') && !source.muted) {
       const state = defaultAudio.status(source.id);
       if (state?.exhausted || source.type === 'application' && state?.phase === 'offline') {
-        const connect = element('button', 'channel-connect', 'Повторить подключение');
+        const connect = element('button', 'channel-connect', kText('Повторить подключение'));
         connect.title = state.error;
         connect.setAttribute('aria-label', connect.textContent + ' · ' + source.name);
         connect.onclick = () => {
@@ -1439,7 +1442,7 @@ function refreshMixer() {
     }
     return channel;
   }));
-  if (!inputs.length) $('mixer').append(element('div', 'empty', 'Аудиоисточники этой сцены появятся здесь.'));
+  if (!inputs.length) $('mixer').append(element('div', 'empty', kText('Аудиоисточники этой сцены появятся здесь.')));
 }
 
 function fitSurfaces() {
@@ -1515,35 +1518,35 @@ async function syncProgramOutputs() {
 }
 
 async function showProjector() {
-  if (!window.kadrDesktop) throw Error('Проектор доступен в приложении Windows.');
+  if (!window.kadrDesktop) throw Error(kText('Проектор доступен в приложении Windows.'));
   const { displays, projector } = await window.kadrDesktop.outputsInfo();
   if (projector) { await window.kadrDesktop.projector(); await syncProgramOutputs(); announceView('projector'); return; }
   const output = options(Object.fromEntries(displays.map((display, index) =>
-    [display.id, `${display.label || `Монитор ${index + 1}`} · ${display.width} × ${display.height}`])), displays.at(-1)?.id);
-  openDialog('Проектор программы', [field('Монитор', output), element('p', 'settings-note', 'Нажмите Esc в окне проектора, чтобы его закрыть.')], async () => {
+    [display.id, `${display.label || kFmt`Монитор ${index + 1}`} · ${display.width} × ${display.height}`])), displays.at(-1)?.id);
+  openDialog(kText('Проектор программы'), [field(kText('Монитор'), output), element('p', 'settings-note', kText('Нажмите Esc в окне проектора, чтобы его закрыть.'))], async () => {
     await window.kadrDesktop.projector(Number(output.value));
     await syncProgramOutputs();
     announceView('projector');
-  }, 'Открыть проектор');
+  }, kText('Открыть проектор'));
 }
 
 async function toggleCamera() {
-  if (!window.kadrDesktop) throw Error('Виртуальная камера доступна в приложении Windows.');
+  if (!window.kadrDesktop) throw Error(kText('Виртуальная камера доступна в приложении Windows.'));
   const { camera } = await window.kadrDesktop.outputsInfo();
   await window.kadrDesktop.camera();
   await syncProgramOutputs();
   announceView('virtual-camera');
-  message(camera ? 'Виртуальная камера остановлена.' : 'Камера включена. В другой программе выберите OBS Virtual Camera.');
+  message(camera ? kText('Виртуальная камера остановлена.') : kText('Камера включена. В другой программе выберите OBS Virtual Camera.'));
 }
 
 let savingReplays = 0;
 async function saveReplay() {
-  if (!replayBuffer.active) throw Error('Сначала включите буфер повтора в меню «Проект».');
-  message('Сохраняю повтор…');
+  if (!replayBuffer.active) throw Error(kText('Сначала включите буфер повтора в меню «Проект».'));
+  message(kText('Сохраняю повтор…'));
   savingReplays++;
   try {
     const { path } = await replayBuffer.active.save(project.recording.directory);
-    message(`Повтор сохранён в ${path}`);
+    message(kFmt`Повтор сохранён в ${path}`);
     return path;
   } finally { savingReplays--; }
 }
@@ -1555,24 +1558,24 @@ async function toggleReplay() {
     releaseDevices('replay');
     await window.kadrDesktop?.replayKey(false);
     replayGlobalKey = false;
-    message('Буфер повтора выключен.');
+    message(kText('Буфер повтора выключен.'));
     return;
   }
-  const seconds = options(Object.fromEntries(replayDurations.map(value => [value, `${value} с`])), project.recording.replaySeconds);
-  openDialog('Буфер повтора', [field('Сколько секунд хранить', seconds),
-    element('p', 'settings-note', 'Ctrl+Shift+F10 сохраняет последние секунды программы и общий звук в подпапку «Повторы».')], async () => {
+  const seconds = options(Object.fromEntries(replayDurations.map(value => [value, kFmt`${value} с`])), project.recording.replaySeconds);
+  openDialog(kText('Буфер повтора'), [field(kText('Сколько секунд хранить'), seconds),
+    element('p', 'settings-note', kText('Ctrl+Shift+F10 сохраняет последние секунды программы и общий звук в подпапку «Повторы».'))], async () => {
     await requestDevices('replay', programAudioSources());
     try { await replayBuffer.start(Number(seconds.value), media, programAudioSources, renderProgramOutput, message); }
     catch (error) { releaseDevices('replay'); throw error; }
     project.recording.replaySeconds = Number(seconds.value);
     replayGlobalKey = await window.kadrDesktop?.replayKey(true) === true;
     save();
-    message(replayGlobalKey ? 'Буфер включён · Ctrl+Shift+F10 сохраняет повтор.' : 'Буфер включён · Ctrl+Shift+F10 работает в окне «Кадра».');
-  }, 'Включить');
+    message(replayGlobalKey ? kText('Буфер включён · Ctrl+Shift+F10 сохраняет повтор.') : kText('Буфер включён · Ctrl+Shift+F10 работает в окне «Кадра».'));
+  }, kText('Включить'));
 }
 
 async function remoteControlDialog() {
-  if (!window.kadrDesktop) throw Error('Внешнее управление доступно в приложении Windows.');
+  if (!window.kadrDesktop) throw Error(kText('Внешнее управление доступно в приложении Windows.'));
   let state = await window.kadrDesktop.remote(false);
   const details = element('div', 'field');
   const address = input('text', '');
@@ -1582,7 +1585,7 @@ async function remoteControlDialog() {
   const toggle = element('button');
   toggle.type = 'button';
   function update() {
-    toggle.textContent = state ? 'Отключить управление' : 'Включить управление';
+    toggle.textContent = state ? kText('Отключить управление') : kText('Включить управление');
     address.value = state?.url ?? '';
     token.value = state?.token ?? '';
     details.hidden = !state;
@@ -1593,22 +1596,22 @@ async function remoteControlDialog() {
     catch (error) { message(error.message, true); }
     finally { toggle.disabled = false; }
   };
-  details.append(field('Локальный адрес', address), field('Токен Bearer', token),
-    element('p', 'settings-note', 'GET /status возвращает сцены и состояния. POST /command принимает команду JSON. Токен меняется при каждом включении.'));
+  details.append(field(kText('Локальный адрес'), address), field(kText('Токен Bearer'), token),
+    element('p', 'settings-note', kText('GET /status возвращает сцены и состояния. POST /command принимает команду JSON. Токен меняется при каждом включении.')));
   update();
-  openDialog('Внешнее управление', [toggle, details], () => {}, 'Закрыть');
+  openDialog(kText('Внешнее управление'), [toggle, details], () => {}, kText('Закрыть'));
 }
 
 async function control({ command, value }) {
   if (command === 'status') return { ok: true, recording: recorder.phase, stream: streamer.phase, replay: Boolean(replayBuffer.active),
     scene: selected().id, program: program().id, scenes: project.scenes.map(({ id, name }) => ({ id, name })) };
-  if ($('dialog').open || $('settings-dialog').open) throw Error('Закройте открытое окно параметров.');
+  if ($('dialog').open || $('settings-dialog').open) throw Error(kText('Закройте открытое окно параметров.'));
   if (command === 'scene') {
     const scene = project.scenes.find(item => item.id === value || item.name === value);
-    if (!scene) throw Error('Сцена не найдена.');
-    if (drag || recorder.switching || ['starting', 'saving'].includes(recorder.phase)) throw Error('Смена сцены пока недоступна.');
+    if (!scene) throw Error(kText('Сцена не найдена.'));
+    if (drag || recorder.switching || ['starting', 'saving'].includes(recorder.phase)) throw Error(kText('Смена сцены пока недоступна.'));
     if (scene !== selected() || activeCanvas()) await switchWorkspace(scene, currentStage(scene), null);
-    if (scene !== selected() && !$('dialog').open) throw Error('Смена сцены была отменена.');
+    if (scene !== selected() && !$('dialog').open) throw Error(kText('Смена сцены была отменена.'));
   } else if (command === 'transition') { change(project.selectedId); refresh(); }
   else if (command === 'record-start' && recorder.phase === 'idle') await record();
   else if (command === 'record-stop') { void recorder.stop(); }
@@ -1616,7 +1619,7 @@ async function control({ command, value }) {
   else if (command === 'stream-start' && streamer.phase === 'idle') await stream();
   else if (command === 'stream-stop') { void streamer.stop(); }
   else if (command === 'replay-save') return { ok: true, path: await saveReplay() };
-  else throw Error('Команда недоступна в текущем состоянии.');
+  else throw Error(kText('Команда недоступна в текущем состоянии.'));
   return { ok: true, confirmation: $('dialog').open };
 }
 
@@ -1676,6 +1679,10 @@ function drawProgram() {
 }
 
 function frame(forcePreview = false, capture = true) {
+  return renderBatch(() => renderFrame(forcePreview,capture));
+}
+
+function renderFrame(forcePreview, capture) {
   const canvas = activeCanvas();
   const now = performance.now();
   const previewInterval = 1000 / (recorder.phase==='recording' && now<reducedPreviewUntil ? 30 : 60);
@@ -1734,8 +1741,8 @@ function scheduleFrames() {
   const captureRate = captureFps(project.settings, canvases.length,canvases,project.recording);
   const fps = Math.max(captureRate, streamer.fps);
   $('fps').title = captureRate < project.settings.fps
-    ? `Цель ${project.settings.fps} FPS. Лимит захвата для этого разрешения и числа файлов — ${captureRate} FPS.`
-    : 'Во время записи: частота отрисовки холста и целевая частота.';
+    ? kFmt`Цель ${project.settings.fps} FPS. Лимит захвата для этого разрешения и числа файлов — ${captureRate} FPS.`
+    : kText('Во время записи: частота отрисовки холста и целевая частота.');
   if (renderRate === fps) return;
   stopRenderTimer?.();
   renderRate = fps;
@@ -1806,7 +1813,7 @@ function startDrag(event, resize) {
     : undefined;
   drag = { source, resize, rect, x, y, initial: { ...source }, pointer: event.pointerId,
     layers: layers.map(item => ({ item, from: { x: item.x, y: item.y, w: item.w, h: item.h } })),
-    finish: startEdit(resize ? 'Масштаб' : 'Перемещение'),
+    finish: startEdit(resize ? kText('Масштаб') : kText('Перемещение')),
     aspect, targets: alignmentGuides(neighbors, rect.width, rect.height), held: {}, moved: false };
   event.currentTarget.setPointerCapture(event.pointerId);
   event.preventDefault();
@@ -1889,7 +1896,7 @@ for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) do
 
 function alignSource(source, option) {
   if (!source || source.locked || audioOnly(source)) return;
-  changeLayers('Выравнивание', () => Object.assign(source, alignPosition(source, preview.width, preview.height, option)));
+  changeLayers(kText('Выравнивание'), () => Object.assign(source, alignPosition(source, preview.width, preview.height, option)));
 }
 
 $('align-source').addEventListener('click', event => {
@@ -1903,13 +1910,13 @@ $('align-source').addEventListener('click', event => {
 function fitSource() {
   const source = currentSource();
   if (!source || source.locked || audioOnly(source)) return;
-  changeLayers('Вписать в холст', () => Object.assign(source, { x: 0, y: 0, w: 1, h: 1, stretch: false }));
+  changeLayers(kText('Вписать в холст'), () => Object.assign(source, { x: 0, y: 0, w: 1, h: 1, stretch: false }));
 }
 
 $('resize-mode').addEventListener('change', event => {
   const source = currentSource();
   if (!source || drag || source.locked || audioOnly(source)) return;
-  const finish = startEdit('Пропорции');
+  const finish = startEdit(kText('Пропорции'));
   source.stretch = event.currentTarget.value === 'stretch';
   const aspect = !source.stretch && mediaAspect(source, media.resources.get(source.id)?.element);
   if (aspect) {
@@ -1948,7 +1955,7 @@ function reorderItems(items, from, to, after) {
     const picked = selection.has(from) ? layerSelection() : [moving];
     const block = singleGroup ? [moving] : items.filter(s => picked.includes(s) || s.groupId && picked.some(p => p.groupId === s.groupId));
     const anchor = singleGroup ? target : members(target).at(after ? -1 : 0);
-    return changeLayers('Порядок слоёв', () => moveBlock(items, block, anchor, after));
+    return changeLayers(kText('Порядок слоёв'), () => moveBlock(items, block, anchor, after));
   }
   if (!place(items, items.find(item => item.id === from), items.find(item => item.id === to), after)) return;
   if (items === canvasComposition?.sources) storeCanvasLayout();
@@ -2040,17 +2047,17 @@ function audioRoutingDialog() {
   const scene = selected();
   const editor = routingEditor({ project, scene, channels: mixerSources(), audioRoutes,
     active: stageCanvases(scene), recording: recorder.phase !== 'idle', streaming: streamer.phase !== 'idle', headphones });
-  openDialog('Маршруты звука · ' + program().name, [editor.element], async () => {
+  openDialog(kText('Маршруты звука · ') + program().name, [editor.element], async () => {
     await editor.apply();
     save();
     refresh();
-    message(headphones.active ? 'Маршруты сохранены · прослушивание включено' : 'Маршруты звука сохранены');
-  }, 'Применить', true);
+    message(headphones.active ? kText('Маршруты сохранены · прослушивание включено') : kText('Маршруты звука сохранены'));
+  }, kText('Применить'), true);
 }
 
 function audioPropertiesDialog(source) {
   const channels = source ? [source] : mixerSources();
-  if (!channels.length) return message('Добавьте аудиоисточник, чтобы настроить звук.');
+  if (!channels.length) return message(kText('Добавьте аудиоисточник, чтобы настроить звук.'));
   const rows = channels.map(channel => {
     const state = audioProperties(channel);
     const controls = {
@@ -2061,13 +2068,13 @@ function audioPropertiesDialog(source) {
     };
     const group = element('fieldset', 'properties-group');
     group.append(element('legend', '', channel.name),
-      formGrid(field('Громкость, дБ', controls.gain), field('Баланс L / R (%)', controls.balance),
-        field('Смещение синхронизации, мс', controls.delay)),
-      formGrid(field('Свести стерео в моно', controls.mono), field('Отключить звук', controls.mute)));
+      formGrid(field(kText('Громкость, дБ'), controls.gain), field(kText('Баланс L / R (%)'), controls.balance),
+        field(kText('Смещение синхронизации, мс'), controls.delay)),
+      formGrid(field(kText('Свести стерео в моно'), controls.mono), field(kText('Отключить звук'), controls.mute)));
     return { group, channel, controls, originalGain: controls.gain.valueAsNumber };
   });
-  openDialog(source ? `Свойства звука · ${source.name}` : 'Расширенные свойства аудио', [
-    element('p', '', 'Баланс −100 оставляет левый канал, +100 — правый. Положительное смещение задерживает звук относительно видео.'),
+  openDialog(source ? kFmt`Свойства звука · ${source.name}` : kText('Расширенные свойства аудио'), [
+    element('p', '', kText('Баланс −100 оставляет левый канал, +100 — правый. Положительное смещение задерживает звук относительно видео.')),
     ...rows.map(row => row.group),
   ], () => {
     for (const { channel, controls, originalGain } of rows) Object.assign(channel, {
@@ -2079,7 +2086,7 @@ function audioPropertiesDialog(source) {
     updateProgramAudio();
     save();
     refreshMixer();
-  }, 'Применить', true);
+  }, kText('Применить'), true);
 }
 
 function transformDialog(source = currentSource()) {
@@ -2091,12 +2098,12 @@ function transformDialog(source = currentSource()) {
   const w = numberField(Math.ceil(state.w * width), Math.ceil(width * 0.02), width * 3);
   const h = numberField(Math.ceil(state.h * height), Math.ceil(height * 0.02), height * 3);
   const rotation = numberField(Number(state.rotation.toFixed(1)), -360, 360, 0.1);
-  const scale = options({ fit: 'Сохранять пропорции', stretch: 'Растягивать по размеру' }, state.stretch ? 'stretch' : 'fit');
-  rotation.setAttribute('aria-label', 'Поворот в градусах');
-  scale.setAttribute('aria-label', 'Режим масштабирования');
+  const scale = options({ fit: kText('Сохранять пропорции'), stretch: kText('Растягивать по размеру') }, state.stretch ? 'stretch' : 'fit');
+  rotation.setAttribute('aria-label', kText('Поворот в градусах'));
+  scale.setAttribute('aria-label', kText('Режим масштабирования'));
   const flipX = input('checkbox', state.flipX);
   const flipY = input('checkbox', state.flipY);
-  const edges = { left: 'Слева, %', top: 'Сверху, %', right: 'Справа, %', bottom: 'Снизу, %' };
+  const edges = { left: kText('Слева, %'), top: kText('Сверху, %'), right: kText('Справа, %'), bottom: kText('Снизу, %') };
   const crop = Object.fromEntries(Object.keys(edges).map(edge => [edge, numberField(Number((state.crop[edge] * 100).toFixed(1)), 0, 98, 0.1)]));
   const transform = element('section', 'transform-panel');
   const row = (title, ...controls) => {
@@ -2108,16 +2115,16 @@ function transformDialog(source = currentSource()) {
   };
   const advanced = element('details', 'transform-more');
   advanced.open = state.flipX || state.flipY || Object.values(state.crop).some(Boolean);
-  advanced.append(element('summary', '', 'Отражение и обрезка'),
-    row('Отражение', field('По горизонтали', flipX), field('По вертикали', flipY)),
-    row('Обрезка', ...Object.entries(edges).map(([edge, label]) => field(label, crop[edge]))));
-  transform.append(row('Позиция, пикс.', field('X', x), field('Y', y)),
-    row('Размер, пикс.', field('Ширина', w), field('Высота', h)),
-    row('Поворот, °', rotation), row('Масштабирование', scale), advanced);
-  openDialog(`Трансформация · ${source.name}`, [transform], () => {
+  advanced.append(element('summary', '', kText('Отражение и обрезка')),
+    row(kText('Отражение'), field(kText('По горизонтали'), flipX), field(kText('По вертикали'), flipY)),
+    row(kText('Обрезка'), ...Object.entries(edges).map(([edge, label]) => field(label, crop[edge]))));
+  transform.append(row(kText('Позиция, пикс.'), field('X', x), field('Y', y)),
+    row(kText('Размер, пикс.'), field(kText('Ширина'), w), field(kText('Высота'), h)),
+    row(kText('Поворот, °'), rotation), row(kText('Масштабирование'), scale), advanced);
+  openDialog(kFmt`Трансформация · ${source.name}`, [transform], () => {
     const edges = Object.fromEntries(Object.entries(crop).map(([edge, control]) => [edge, control.valueAsNumber / 100]));
-    if (edges.left + edges.right > 0.980001 || edges.top + edges.bottom > 0.980001) throw Error('Обрезка с двух сторон может занимать до 98% ширины или высоты.');
-    const finish = startEdit('Трансформация');
+    if (edges.left + edges.right > 0.980001 || edges.top + edges.bottom > 0.980001) throw Error(kText('Обрезка с двух сторон может занимать до 98% ширины или высоты.'));
+    const finish = startEdit(kText('Трансформация'));
     Object.assign(source, transformProperties({ x: x.valueAsNumber / width, y: y.valueAsNumber / height,
       w: w.valueAsNumber / width, h: h.valueAsNumber / height, rotation: rotation.valueAsNumber,
       stretch: scale.value === 'stretch', flipX: flipX.checked, flipY: flipY.checked, crop: edges }));
@@ -2125,18 +2132,18 @@ function transformDialog(source = currentSource()) {
     finish();
     refreshSourceTools();
     showOutline();
-  }, 'Применить');
+  }, kText('Применить'));
 }
 
 function videoFiltersDialog(source) {
   if (audioOnly(source)) return;
   const state = visualFilters(source);
   const specs = [
-    ['opacity', 'Непрозрачность, %', 0, 100, 100], ['brightness', 'Яркость, %', 0, 200, 100],
-    ['contrast', 'Контраст, %', 0, 200, 100], ['saturation', 'Насыщенность, %', 0, 200, 100],
-    ['hue', 'Оттенок, °', -180, 180, 1], ['blur', 'Размытие, пикс.', 0, 30, 1],
-    ['grayscale', 'Чёрно-белый, %', 0, 100, 100], ['sepia', 'Сепия, %', 0, 100, 100],
-    ['invert', 'Инверсия, %', 0, 100, 100],
+    ['opacity', kText('Непрозрачность, %'), 0, 100, 100], ['brightness', kText('Яркость, %'), 0, 200, 100],
+    ['contrast', kText('Контраст, %'), 0, 200, 100], ['saturation', kText('Насыщенность, %'), 0, 200, 100],
+    ['hue', kText('Оттенок, °'), -180, 180, 1], ['blur', kText('Размытие, пикс.'), 0, 30, 1],
+    ['grayscale', kText('Чёрно-белый, %'), 0, 100, 100], ['sepia', kText('Сепия, %'), 0, 100, 100],
+    ['invert', kText('Инверсия, %'), 0, 100, 100],
   ];
   const controls = specs.map(([key, label, min, max, scale]) => [key, label, scale, numberField(Math.round(state[key] * scale), min, max)]);
   const key = input('checkbox', state.key);
@@ -2145,41 +2152,41 @@ function videoFiltersDialog(source) {
   const feather = numberField(Math.round(state.keySmoothness * 100), 1, 50);
   const spill = numberField(Math.round(state.keySpill * 100), 0, 100);
   const chroma = element('fieldset', 'properties-group');
-  chroma.append(element('legend', '', 'Хромакей'), field('Удалять цвет из видеослоя', key),
-    formGrid(field('Цвет', color), field('Допуск, %', tolerance), field('Смягчение, %', feather), field('Подавление оттенка, %', spill)));
+  chroma.append(element('legend', '', kText('Хромакей')), field(kText('Удалять цвет из видеослоя'), key),
+    formGrid(field(kText('Цвет'), color), field(kText('Допуск, %'), tolerance), field(kText('Смягчение, %'), feather), field(kText('Подавление оттенка, %'), spill)));
   chroma.hidden = ['text', 'color'].includes(source.type);
   const obs = filterEditor(source,'video');
   const nativeOnly = input('checkbox', source.obsNativeOnly===true);
-  obs.element.insertBefore(field('Всегда использовать оригинальные фильтры libobs',nativeOnly),obs.element.querySelector('.obs-packages'));
-  openDialog(`Фильтры · ${source.name}`, [
+  obs.element.insertBefore(field(kText('Всегда использовать оригинальные фильтры libobs'),nativeOnly),obs.element.querySelector('.obs-packages'));
+  openDialog(kFmt`Фильтры · ${source.name}`, [
     obs.element,
     formGrid(...controls.map(([, label, , input]) => field(label, input))), chroma,
   ], () => {
-    const finish = startEdit('Фильтры', false, null);
+    const finish = startEdit(kText('Фильтры'), false, null);
     source.obsVideo = obs.read();
     source.obsNativeOnly = nativeOnly.checked;
     Object.assign(source, visualFilters({ ...Object.fromEntries(controls.map(([key, , scale, input]) => [key, input.valueAsNumber / scale])),
       key: key.checked, keyColor: color.value, keyTolerance: tolerance.valueAsNumber / 100, keySmoothness: feather.valueAsNumber / 100, keySpill: spill.valueAsNumber / 100 }));
     finish();
     updateCanvasComposition();
-  }, 'Применить', true);
+  }, kText('Применить'), true);
 }
 
 function audioFiltersDialog(source) {
   const settings = readAudioFilters(source.audioFilters);
   const fieldSpec = [
-    ['highpass', 'Срез низких, Гц', 0, 300], ['lowpass', 'Срез высоких, Гц', 0, 20000],
-    ['bass', 'Низкие, дБ', -18, 18], ['middle', 'Средние, дБ', -18, 18], ['treble', 'Высокие, дБ', -18, 18],
-    ['gate', 'Шумовой гейт'], ['gateDb', 'Порог шума, дБ', -80, -15], ['suppression', 'Ослабление ниже порога, дБ', 0, 24],
-    ['compressor', 'Компрессор'], ['threshold', 'Порог компрессии, дБ', -60, 0], ['ratio', 'Степень компрессии', 1, 20],
-    ['limiter', 'Ограничитель пиков'], ['ceiling', 'Предел, дБ', -24, 0],
+    ['highpass', kText('Срез низких, Гц'), 0, 300], ['lowpass', kText('Срез высоких, Гц'), 0, 20000],
+    ['bass', kText('Низкие, дБ'), -18, 18], ['middle', kText('Средние, дБ'), -18, 18], ['treble', kText('Высокие, дБ'), -18, 18],
+    ['gate', kText('Шумовой гейт')], ['gateDb', kText('Порог шума, дБ'), -80, -15], ['suppression', kText('Ослабление ниже порога, дБ'), 0, 24],
+    ['compressor', kText('Компрессор')], ['threshold', kText('Порог компрессии, дБ'), -60, 0], ['ratio', kText('Степень компрессии'), 1, 20],
+    ['limiter', kText('Ограничитель пиков')], ['ceiling', kText('Предел, дБ'), -24, 0],
   ];
   const controls = fieldSpec.map(([key, title, min, max]) =>
     [key, title, min === undefined ? input('checkbox', settings[key]) : numberField(settings[key], min, max)]);
   const obs = filterEditor(source,'audio');
-  openDialog(`Аудиофильтры · ${source.name}`, [
+  openDialog(kFmt`Аудиофильтры · ${source.name}`, [
     obs.element,
-    element('p', 'settings-note', 'Нулевой срез оставляет весь диапазон. Ослабление снижает шум ниже заданного порога.'),
+    element('p', 'settings-note', kText('Нулевой срез оставляет весь диапазон. Ослабление снижает шум ниже заданного порога.')),
     formGrid(...controls.map(([, title, control]) => field(title, control))),
   ], () => {
     source.obsAudio = obs.read();
@@ -2187,7 +2194,7 @@ function audioFiltersDialog(source) {
       [key, control.type === 'checkbox' ? control.checked : control.valueAsNumber])));
     updateProgramAudio();
     save();
-  }, 'Применить', true);
+  }, kText('Применить'), true);
 }
 
 function nameInput(initial) {
@@ -2198,12 +2205,12 @@ function nameInput(initial) {
 }
 
 function addScene() {
-  if (recorder.phase !== 'idle') return message('Создать сцену можно после завершения записи.', true);
-  if (project.scenes.length >= 100) return message('Коллекция уже содержит 100 сцен.', true);
-  const title = nameInput(`Сцена ${project.scenes.length + 1}`);
-  openDialog('Добавить сцену', [field('Название', title)], () => {
-    const value = name(title.value, 'Сцена');
-    if (project.scenes.some(scene => scene.name === value)) throw Error('Сцена с таким названием уже существует.');
+  if (recorder.phase !== 'idle') return message(kText('Создать сцену можно после завершения записи.'), true);
+  if (project.scenes.length >= 100) return message(kText('Коллекция уже содержит 100 сцен.'), true);
+  const title = nameInput(kFmt`Сцена ${project.scenes.length + 1}`);
+  openDialog(kText('Добавить сцену'), [field(kText('Название'), title)], () => {
+    const value = name(title.value, kText('Сцена'));
+    if (project.scenes.some(scene => scene.name === value)) throw Error(kText('Сцена с таким названием уже существует.'));
     const scene = makeScene(value);
     project.scenes.push(scene);
     selectScene(scene);
@@ -2212,11 +2219,11 @@ function addScene() {
 }
 
 function renameScene(scene) {
-  if (recorder.phase !== 'idle') return message('Переименовать сцену можно после завершения записи.', true);
+  if (recorder.phase !== 'idle') return message(kText('Переименовать сцену можно после завершения записи.'), true);
   const title = nameInput(scene.name);
-  openDialog('Переименовать сцену', [field('Название', title)], () => {
-    const value = name(title.value, 'Сцена');
-    if (project.scenes.some(other => other !== scene && other.name === value)) throw Error('Сцена с таким названием уже существует.');
+  openDialog(kText('Переименовать сцену'), [field(kText('Название'), title)], () => {
+    const value = name(title.value, kText('Сцена'));
+    if (project.scenes.some(other => other !== scene && other.name === value)) throw Error(kText('Сцена с таким названием уже существует.'));
     scene.name = value;
     save();
     refresh();
@@ -2262,14 +2269,14 @@ async function reconnectSource(source) {
 
 function removalNotice(sources, removingScene) {
   const impacts = affectedOutputs(project, sources, removingScene);
-  return impacts.length ? [element('div', 'take-warning', 'Назначения обновятся. Пустые аудиодорожки будут удалены.'),
+  return impacts.length ? [element('div', 'take-warning', kText('Назначения обновятся. Пустые аудиодорожки будут удалены.')),
     ...impacts.map(label => element('div', 'settings-note', label))] : [];
 }
 
 function deleteScene(scene) {
   if (project.scenes.length <= 1 || recorder.phase !== 'idle' || !project.scenes.includes(scene)) return;
-  if (onAir?.id === scene.id) return message('Сначала выведите в программу другую сцену.', true);
-  openDialog('Удалить сцену?', [element('p', '', `Сцена «${scene.name}» будет удалена вместе с источниками, холстами и этапами.`), ...removalNotice(scene.sources, scene)], () => {
+  if (onAir?.id === scene.id) return message(kText('Сначала выведите в программу другую сцену.'), true);
+  openDialog(kText('Удалить сцену?'), [element('p', '', kFmt`Сцена «${scene.name}» будет удалена вместе с источниками, холстами и этапами.`), ...removalNotice(scene.sources, scene)], () => {
     const current = selected();
     const next = current === scene ? project.scenes.find(item => item !== scene) : current;
     if (programId === scene.id) change(next.id, true);
@@ -2283,7 +2290,7 @@ function deleteScene(scene) {
       refresh();
     }
     Promise.all(scene.sources.map(forgetSource)).catch(error => message(error.message, true));
-  }, 'Удалить');
+  }, kText('Удалить'));
 }
 
 function deleteSource() {
@@ -2294,10 +2301,10 @@ function deleteSource() {
   const scene = selected();
   if (recorder.phase !== 'idle' && (output || stageCanvases(scene).some(item => item.kind === 'program' ||
       item.sourceIds.some(key => ids.has(key)) || item.tracks.some(track => track.sourceIds.some(key => ids.has(key)))))) {
-    return message('Завершите запись перед удалением слоёв записываемого холста.', true);
+    return message(kText('Завершите запись перед удалением слоёв записываемого холста.'), true);
   }
   if (output) {
-    const finish = startEdit('Удаление с холста', true);
+    const finish = startEdit(kText('Удаление с холста'), true);
     output.sourceIds = output.sourceIds.filter(key => !ids.has(key));
     output.layout = output.layout.filter(layer => !ids.has(layer.id));
     if (!output.sourceIds.length && output.background === defaultBackground && !output.recordDrawings) excludeCanvas(scene, output);
@@ -2308,12 +2315,12 @@ function deleteSource() {
     return;
   }
   const multiple = sources.length > 1;
-  openDialog(multiple ? 'Удалить выбранные источники?' : 'Удалить источник?', [
-    element('p', '', (multiple ? 'Слоёв к удалению · ' + sources.length + '. ' : '') +
-      sources.map(s => '«' + s.name + '»').join(', ') + ' из сцены «' + scene.name + '».'),
+  openDialog(multiple ? kText('Удалить выбранные источники?') : kText('Удалить источник?'), [
+    element('p', '', (multiple ? kText('Слоёв к удалению · ') + sources.length + '. ' : '') +
+      sources.map(s => '«' + s.name + '»').join(', ') + kText(' из сцены «') + scene.name + '».'),
     ...removalNotice(sources),
   ], () => {
-    const finish = startEdit('Удаление слоёв', true);
+    const finish = startEdit(kText('Удаление слоёв'), true);
     scene.sources = scene.sources.filter(source => !ids.has(source.id));
     reconcileSources(project);
     clearSelection();
@@ -2321,7 +2328,7 @@ function deleteSource() {
     retireLayers(sources);
     refresh();
     updateRecordControls();
-  }, 'Удалить');
+  }, kText('Удалить'));
 }
 
 function paintSourcePreview(context, source, thumbnail) {
@@ -2345,7 +2352,7 @@ function paintSourcePreview(context, source, thumbnail) {
 function editSource(existing, audio = false, initialType) {
   const scene = existing ? project.scenes.find(scene => scene.sources.includes(existing)) : selected();
   if (!scene) return;
-  if (!existing && scene.sources.length >= 100) return message('В сцене уже 100 источников.', true);
+  if (!existing && scene.sources.length >= 100) return message(kText('В сцене уже 100 источников.'), true);
   const allowed = audio ? { microphone: types.microphone, system: types.system, application: types.application } : types;
   const type = options(allowed, existing?.type ?? Object.keys(allowed)[0]);
   type.disabled = Boolean(existing);
@@ -2370,13 +2377,13 @@ function editSource(existing, audio = false, initialType) {
     const text = document.createElement('textarea');
     text.maxLength = 500;
     text.rows = 3;
-    text.value = seed?.text ?? 'Текст';
+    text.value = seed?.text ?? kText('Текст');
     const size = input('number', seed?.size ?? 90);
     size.min = 12;
     size.max = 400;
     const captureAudio = input('checkbox', seed?.captureAudio ?? false);
-    const gameMode = options({ ...(window.kadrDesktop || seed?.gameMode === 'direct' ? {direct:'DirectX / OpenGL · напрямую (β)'} : {}),
-      window: 'Захват окна', fullscreen: 'Захват всего монитора' }, seed?.gameMode ?? 'window');
+    const gameMode = options({ ...(window.kadrDesktop || seed?.gameMode === 'direct' ? {direct:kText('DirectX / OpenGL · напрямую (β)')} : {}),
+      window: kText('Захват окна'), fullscreen: kText('Захват всего монитора') }, seed?.gameMode ?? 'window');
     const widgetUrl = input('url', seed?.widgetUrl ?? '');
     widgetUrl.maxLength = 3000;
     widgetUrl.placeholder = 'https://…';
@@ -2386,11 +2393,11 @@ function editSource(existing, audio = false, initialType) {
     const widgetAudio = input('checkbox', seed?.widgetAudio === true);
     const reconnect = input('checkbox', !existing || !media.resources.has(existing.id));
     const autoConnect = input('checkbox', seed?.autoConnect !== false);
-    const devices = options({ '': 'Устройство по умолчанию' });
-    const cameraSize = options({ '': 'По умолчанию', ...Object.fromEntries(cameraSizes.map(value => [value, value.replace('x', ' × ')])) }, seed?.cameraSize ?? '');
-    const cameraFps = options({ 0: 'По умолчанию', ...Object.fromEntries(frameRates.map(value => [value, value])) }, seed?.cameraFps ?? 0);
+    const devices = options({ '': kText('Устройство по умолчанию') });
+    const cameraSize = options({ '': kText('По умолчанию'), ...Object.fromEntries(cameraSizes.map(value => [value, value.replace('x', ' × ')])) }, seed?.cameraSize ?? '');
+    const cameraFps = options({ 0: kText('По умолчанию'), ...Object.fromEntries(frameRates.map(value => [value, value])) }, seed?.cameraFps ?? 0);
     const loop = input('checkbox', seed?.loop !== false);
-    const textAlign = options({ left: 'По левому краю', center: 'По центру', right: 'По правому краю' }, seed?.textAlign ?? 'left');
+    const textAlign = options({ left: kText('По левому краю'), center: kText('По центру'), right: kText('По правому краю') }, seed?.textAlign ?? 'left');
     controls = { file, colorInput, text, size, captureAudio, reconnect, autoConnect, devices, cameraSize, cameraFps, loop, textAlign,
       gameMode, widgetUrl, widgetWidth, widgetHeight, widgetTransparent, widgetAudio };
     const fields = [];
@@ -2402,41 +2409,41 @@ function editSource(existing, audio = false, initialType) {
       controls.obs = obsSourceEditor(seed, media.resources.get(existing?.id));
       details.classList.add('obs-source-form');
       const quality = element('details', 'transform-more');
-      quality.append(element('summary', '', 'Разрешение передачи кадров в «Кадр»'),
-        formGrid(field('Макс. ширина', widgetWidth), field('Макс. высота', widgetHeight)));
-      fields.push(controls.obs.element, quality, field('Подключать при запуске', autoConnect));
+      quality.append(element('summary', '', kText('Разрешение передачи кадров в «Кадр»')),
+        formGrid(field(kText('Макс. ширина'), widgetWidth), field(kText('Макс. высота'), widgetHeight)));
+      fields.push(controls.obs.element, quality, field(kText('Подключать при запуске'), autoConnect));
     } else details.classList.remove('obs-source-form');
     if (assetType(kind)) {
       file.accept = kind === 'image' ? 'image/*' : 'video/*,audio/*';
       file.required = !seed?.assetId;
-      fields.push(field(seed?.fileName ? `Заменить «${seed.fileName}»` : 'Локальный файл', file));
-      if (kind === 'media') fields.push(field('Зациклить воспроизведение', loop));
+      fields.push(field(seed?.fileName ? kFmt`Заменить «${seed.fileName}»` : kText('Локальный файл'), file));
+      if (kind === 'media') fields.push(field(kText('Зациклить воспроизведение'), loop));
     }
-    if (kind === 'color' || kind === 'text') fields.push(field('Цвет', colorInput));
-    if (kind === 'text') fields.push(field('Текст', text), formGrid(field('Размер', size), field('Выравнивание', textAlign)));
-    if (kind === 'display') fields.push(field('Запросить системный звук', captureAudio));
-    if (kind === 'chat') fields.push(element('p', 'settings-note', 'На холсте появятся сообщения канала, подключённого в панели «Чат Twitch».'));
+    if (kind === 'color' || kind === 'text') fields.push(field(kText('Цвет'), colorInput));
+    if (kind === 'text') fields.push(field(kText('Текст'), text), formGrid(field(kText('Размер'), size), field(kText('Выравнивание'), textAlign)));
+    if (kind === 'display') fields.push(field(kText('Запросить системный звук'), captureAudio));
+    if (kind === 'chat') fields.push(element('p', 'settings-note', kText('На холсте появятся сообщения канала, подключённого в панели «Чат Twitch».')));
     if (kind === 'game') {
-      const target = controls.gameTarget = options({'':'Выберите запущенную игру'});
+      const target = controls.gameTarget = options({'':kText('Выберите запущенную игру')});
       const cursor = controls.gameCursor = input('checkbox',seed?.gameCursor !== false);
       const direct = element('div','field');
-      const system = field('Запросить системный звук',captureAudio);
+      const system = field(kText('Запросить системный звук'),captureAudio);
       const info = element('p','settings-note','');
-      const refreshGames = element('button','','Обновить список игр');
+      const refreshGames = element('button','',kText('Обновить список игр'));
       refreshGames.type = 'button';
       refreshGames.onclick = async () => {
         const selected = target.value || seed?.gameTarget;
         refreshGames.disabled = true;
-        info.textContent = 'Ищу открытые окна…';
+        info.textContent = kText('Ищу открытые окна…');
         try {
           const choices = await window.kadrDesktop.directGames();
-          target.replaceChildren(new Option('Выберите запущенную игру',''),...choices.map(x => new Option(x.name,x.id)));
+          target.replaceChildren(new Option(kText('Выберите запущенную игру'),''),...choices.map(x => new Option(x.name,x.id)));
           target.value = choices.some(x => x.id === selected) ? selected : '';
-          info.textContent = 'Выберите окно игры DirectX или OpenGL. Совместимость проверяется при подключении. Звук добавьте в микшере через «Звук приложения».';
+          info.textContent = kText('Выберите окно игры DirectX или OpenGL. Совместимость проверяется при подключении. Звук добавьте в микшере через «Звук приложения».');
         } catch (e) { info.textContent = e.message; }
         finally { refreshGames.disabled = false; }
       };
-      direct.append(field('Игра',target),refreshGames,field('Показывать курсор',cursor),info);
+      direct.append(field(kText('Игра'),target),refreshGames,field(kText('Показывать курсор'),cursor),info);
       const update = () => {
         direct.hidden = gameMode.value !== 'direct';
         system.hidden = !direct.hidden;
@@ -2444,35 +2451,35 @@ function editSource(existing, audio = false, initialType) {
       };
       gameMode.addEventListener('change',update);
       update();
-      fields.push(field('Режим захвата игры',gameMode),direct,system);
+      fields.push(field(kText('Режим захвата игры'),gameMode),direct,system);
     }
-    if (kind === 'browser') fields.push(field('URL страницы или виджета', widgetUrl),
-      field('Подключать при запуске', autoConnect),
-      formGrid(field('Ширина', widgetWidth), field('Высота', widgetHeight)),
-      field('Прозрачный фон страницы', widgetTransparent), field('Воспроизводить звук через системный выход', widgetAudio),
-      element('p', 'settings-note', 'Подходит для ссылок на Alert Box, виджеты и оверлеи Streamlabs или StreamElements. URL сохраняется в коллекции сцен.'));
+    if (kind === 'browser') fields.push(field(kText('URL страницы или виджета'), widgetUrl),
+      field(kText('Подключать при запуске'), autoConnect),
+      formGrid(field(kText('Ширина'), widgetWidth), field(kText('Высота'), widgetHeight)),
+      field(kText('Прозрачный фон страницы'), widgetTransparent), field(kText('Воспроизводить звук через системный выход'), widgetAudio),
+      element('p', 'settings-note', kText('Подходит для ссылок на Alert Box, виджеты и оверлеи Streamlabs или StreamElements. URL сохраняется в коллекции сцен.')));
     if (kind === 'camera' || kind === 'microphone') {
-      fields.push(field('Устройство', devices));
-      fields.push(field('Подключать автоматически', autoConnect));
-      if (!startupDevices) fields.push(element('p', 'settings-note', 'Устройство подключится, когда понадобится для записи, эфира или буфера повтора. Автозапуск доступен в настройках аудио.'));
-      if (kind === 'camera') fields.push(formGrid(field('Предпочтительное разрешение', cameraSize), field('Частота кадров', cameraFps)));
+      fields.push(field(kText('Устройство'), devices));
+      fields.push(field(kText('Подключать автоматически'), autoConnect));
+      if (!startupDevices) fields.push(element('p', 'settings-note', kText('Устройство подключится, когда понадобится для записи, эфира или буфера повтора. Автозапуск доступен в настройках аудио.')));
+      if (kind === 'camera') fields.push(formGrid(field(kText('Предпочтительное разрешение'), cameraSize), field(kText('Частота кадров'), cameraFps)));
       navigator.mediaDevices.enumerateDevices().then(list => {
         const wanted = kind === 'camera' ? 'videoinput' : 'audioinput';
         for (const device of list.filter(item => item.kind === wanted && item.deviceId && item.deviceId !== 'default')) {
-          devices.add(new Option(device.label || `${kind === 'camera' ? 'Камера' : 'Микрофон'} ${devices.length}`, device.deviceId));
+          devices.add(new Option(device.label || `${kind === 'camera' ? kText('Камера') : kText('Микрофон')} ${devices.length}`, device.deviceId));
         }
         if (seed?.deviceId) {
-          if (![...devices.options].some(option => option.value === seed.deviceId)) devices.add(new Option('Выбранное устройство недоступно', seed.deviceId));
+          if (![...devices.options].some(option => option.value === seed.deviceId)) devices.add(new Option(kText('Выбранное устройство недоступно'), seed.deviceId));
           devices.value = seed.deviceId;
         }
       }).catch(() => {});
     }
-    if (existing && liveType(existing)) fields.push(field('Подключить заново', reconnect));
+    if (existing && liveType(existing)) fields.push(field(kText('Подключить заново'), reconnect));
     if (existing && media.resources.has(existing.id) && liveType(existing)) {
-      const disconnect = element('button', '', 'Отключить захват');
+      const disconnect = element('button', '', kText('Отключить захват'));
       if (committed?.refs.includes(existing)) {
         disconnect.disabled = true;
-        disconnect.title = 'Переключите программу на другую сцену перед отключением устройства.';
+        disconnect.title = kText('Переключите программу на другую сцену перед отключением устройства.');
       }
       disconnect.type = 'button';
       disconnect.addEventListener('click', () => {
@@ -2485,11 +2492,11 @@ function editSource(existing, audio = false, initialType) {
       fields.push(disconnect);
     }
     if (displayType({ type: kind }) && (existing || !window.kadrDesktop)) {
-      if (existing?.captureLabel) fields.push(element('p', 'settings-note', `Последний выбор: ${existing.captureLabel}`));
+      if (existing?.captureLabel) fields.push(element('p', 'settings-note', kFmt`Последний выбор: ${existing.captureLabel}`));
       fields.push(element('p', '', kind === 'system'
-        ? 'Выберите экран или вкладку и разрешите передачу звука в окне браузера.'
-        : kind === 'game' ? 'При прямом захвате программа не переключится на монитор, если игра недоступна.'
-          : 'После подтверждения откроется выбор экрана или окна.'));
+        ? kText('Выберите экран или вкладку и разрешите передачу звука в окне браузера.')
+        : kind === 'game' ? kText('При прямом захвате программа не переключится на монитор, если игра недоступна.')
+          : kText('После подтверждения откроется выбор экрана или окна.')));
     }
     details.replaceChildren(...fields);
   }
@@ -2523,7 +2530,7 @@ function editSource(existing, audio = false, initialType) {
     return source;
   }
 
-  const previewButton = element('button', 'source-preview-button', 'Запустить предпросмотр');
+  const previewButton = element('button', 'source-preview-button', kText('Запустить предпросмотр'));
   previewButton.type = 'button';
   const previewStatus = element('p', 'source-connection-status');
   previewStatus.setAttribute('role', 'status');
@@ -2543,18 +2550,18 @@ function editSource(existing, audio = false, initialType) {
     previewKey = undefined;
     previewFile = undefined;
     previewButton.disabled = false;
-    previewButton.textContent = 'Запустить предпросмотр';
+    previewButton.textContent = kText('Запустить предпросмотр');
     previewStatus.textContent = '';
     previewStatus.classList.remove('error');
   }
 
   function requireCapture(source) {
     if (source.type === 'game' && source.gameMode === 'direct') {
-      if (!source.gameTarget) throw Error('Выберите запущенную игру.');
+      if (!source.gameTarget) throw Error(kText('Выберите запущенную игру.'));
       return;
     }
     if (window.kadrDesktop && !existing && displayType(source) && !desktopChoice) {
-      throw Error('Выберите экран или окно в списке.');
+      throw Error(kText('Выберите экран или окно в списке.'));
     }
   }
 
@@ -2562,12 +2569,12 @@ function editSource(existing, audio = false, initialType) {
     const source = readSource();
     requireCapture(source);
     const file = controls.file.files[0];
-    if (assetType(source.type) && !source.assetId && !file) throw Error('Выберите локальный файл.');
+    if (assetType(source.type) && !source.assetId && !file) throw Error(kText('Выберите локальный файл.'));
     if (!needsConnection(source)) return;
     const key = connectionKey(source);
     clearPreview();
     previewButton.disabled = true;
-    previewStatus.textContent = 'Подключаю предпросмотр…';
+    previewStatus.textContent = kText('Подключаю предпросмотр…');
     const pending = media.connect(source, { desktopSource: desktopChoice, file, preview: true });
     previewTask = pending;
     try {
@@ -2575,8 +2582,8 @@ function editSource(existing, audio = false, initialType) {
       if (previewTask !== pending) return;
       previewKey = key;
       previewFile = file;
-      previewButton.textContent = 'Перезапустить предпросмотр';
-      previewStatus.textContent = 'Предпросмотр подключён';
+      previewButton.textContent = kText('Перезапустить предпросмотр');
+      previewStatus.textContent = kText('Предпросмотр подключён');
     } catch (error) {
       if (previewTask === pending && error.name !== 'AbortError') throw error;
     } finally {
@@ -2589,7 +2596,7 @@ function editSource(existing, audio = false, initialType) {
 
   function startPreview() {
     void launchPreview().catch(error => {
-      previewStatus.textContent = error.name === 'NotAllowedError' ? 'Подключение отменено или запрещено.' : error.message;
+      previewStatus.textContent = error.name === 'NotAllowedError' ? kText('Подключение отменено или запрещено.') : error.message;
       previewStatus.classList.add('error');
     });
   }
@@ -2614,7 +2621,7 @@ function editSource(existing, audio = false, initialType) {
     if (captureSection.hidden) { showCapture(undefined); return; }
     const mode = type.value === 'game' ? (controls.gameMode.value === 'fullscreen' ? 'screen' : 'window') : desktopKind;
     showCapture(undefined);
-    captureList.replaceChildren(element('p', '', 'Ищу доступные экраны и окна…'));
+    captureList.replaceChildren(element('p', '', kText('Ищу доступные экраны и окна…')));
     try {
       const choices = await window.kadrDesktop.catalogCaptureSources(mode);
       if (version !== captureListVersion || !captureList.isConnected) return;
@@ -2634,7 +2641,7 @@ function editSource(existing, audio = false, initialType) {
         pick.onclick = () => showCapture(choice);
         return pick;
       });
-      captureList.replaceChildren(...(tiles.length ? tiles : [element('p', '', 'Подходящих экранов или окон нет.')]));
+      captureList.replaceChildren(...(tiles.length ? tiles : [element('p', '', kText('Подходящих экранов или окон нет.'))]));
       showCapture(choices.find(choice => choice.name === seed?.captureLabel) ?? (choices.length === 1 && mode === 'screen' ? choices[0] : undefined));
     } catch (error) {
       if (version === captureListVersion) captureList.replaceChildren(element('p', '', error.message));
@@ -2645,19 +2652,19 @@ function editSource(existing, audio = false, initialType) {
     const source = readSource();
     const kind = source.type;
     if (kind === 'application') {
-      if (!source.appKey) throw Error('Выберите открытое приложение.');
+      if (!source.appKey) throw Error(kText('Выберите открытое приложение.'));
       if (scene.sources.some(s => s !== existing && s.type === kind && s.appKey === source.appKey))
-        throw Error('Приложение уже есть в этой сцене. Назначьте его канал в меню «Маршруты».');
+        throw Error(kText('Приложение уже есть в этой сцене. Назначьте его канал в меню «Маршруты».'));
       if (existing && committed?.refs.includes(existing) && existing.appKey !== source.appKey)
-        throw Error('Сначала переключите программу на другую сцену.');
+        throw Error(kText('Сначала переключите программу на другую сцену.'));
     }
-    if (scene.sources.some(entry => entry !== existing && entry.name === source.name)) throw Error('В этой сцене уже есть источник с таким названием.');
-    if (!existing && scene.sources.length >= 100) throw Error('В сцене уже 100 источников.');
+    if (scene.sources.some(entry => entry !== existing && entry.name === source.name)) throw Error(kText('В этой сцене уже есть источник с таким названием.'));
+    if (!existing && scene.sources.length >= 100) throw Error(kText('В сцене уже 100 источников.'));
     requireCapture(source);
     const file = controls.file.files[0];
     if (existing && committed?.refs.includes(existing) && media.resources.has(existing.id) && (file || externalVideo(source) ||
         liveType(source) && (controls.reconnect.checked || connectionKey(source) !== connectionKey(existing)))) {
-      throw Error('Этот источник в программе. Чтобы заменить подключение, добавьте новый слой в предпросмотр или переключите программу на другую сцену.');
+      throw Error(kText('Этот источник в программе. Чтобы заменить подключение, добавьте новый слой в предпросмотр или переключите программу на другую сцену.'));
     }
     await previewTask?.catch(() => {});
     const staged = !existing && previewKey === connectionKey(source) && previewFile === file && media.resources.get(source.id);
@@ -2703,7 +2710,7 @@ function editSource(existing, audio = false, initialType) {
         void player.play().catch(() => {});
       }
     }
-    const finish = startEdit(existing ? 'Свойства слоя' : 'Добавление слоя', false, null);
+    const finish = startEdit(existing ? kText('Свойства слоя') : kText('Добавление слоя'), false, null);
     if (existing) {
       const oldAsset = existing.assetId;
       Object.assign(existing, source);
@@ -2724,13 +2731,13 @@ function editSource(existing, audio = false, initialType) {
     finish();
     refresh();
     if (kind === 'application' && possibleEcho(programAudioSources(scene))) {
-      message('Звук приложения может дублироваться. Проверьте «Микшер звука → Маршруты».', true);
+      message(kText('Звук приложения может дублироваться. Проверьте «Микшер звука → Маршруты».'), true);
     }
   }
 
   if (existing) {
     buildDetails();
-    openDialog('Свойства источника', [field('Тип', type), field('Название', title), details], commit);
+    openDialog(kText('Свойства источника'), [field(kText('Тип'), type), field(kText('Название'), title), details], commit);
     return;
   }
 
@@ -2738,13 +2745,13 @@ function editSource(existing, audio = false, initialType) {
   const previewPane = element('div', 'source-preview-pane');
   const captureSection = element('section', 'source-capture-choices');
   const captureHeader = element('div', 'source-capture-header');
-  const reload = element('button', '', 'Обновить');
+  const reload = element('button', '', kText('Обновить'));
   reload.type = 'button';
   reload.onclick = () => void loadCapture();
-  captureHeader.append(element('strong', '', 'Доступные экраны и окна'), reload);
+  captureHeader.append(element('strong', '', kText('Доступные экраны и окна')), reload);
   captureList = element('div', 'source-card-grid');
   captureSection.append(captureHeader, captureList);
-  fields.append(field('Название', title), details, captureSection, field('Показать в сцене', visible));
+  fields.append(field(kText('Название'), title), details, captureSection, field(kText('Показать в сцене'), visible));
   previewPane.append(sourcePreview({ paint: paintSourcePreview, media, read() {
     const source = controls && type.value ? readSource(false) : null;
     return { source, thumbnail, detail: captureHint(source?.type) };
@@ -2763,10 +2770,10 @@ function editSource(existing, audio = false, initialType) {
     thumbnail = undefined;
     $('dialog-error').hidden = true;
     $('dialog-submit').disabled = !kind;
-    $('dialog-submit').textContent = copy ? 'Добавить копию' : 'Добавить';
+    $('dialog-submit').textContent = copy ? kText('Добавить копию') : kText('Добавить');
     if (!kind) return;
     type.value = kind;
-    const base = copy?.name ?? (mode === 'window' ? 'Захват окна' : mode === 'screen' && kind === 'display' ? 'Захват экрана' : types[kind]);
+    const base = copy?.name ?? (mode === 'window' ? kText('Захват окна') : mode === 'screen' && kind === 'display' ? kText('Захват экрана') : types[kind]);
     title.value = base;
     for (let counter = 2; scene.sources.some(source => source.name === title.value); counter++)
       title.value = String(base).slice(0, 90) + ' ' + counter;
@@ -2783,7 +2790,7 @@ function editSource(existing, audio = false, initialType) {
       if (seed?.assetId) startPreview();
     }
     if (kind === 'game') controls.gameMode.onchange = () => { if (window.kadrDesktop) void loadCapture(); };
-    if (kind === 'chat') previewStatus.textContent = 'Сообщения появятся после подключения канала Twitch.';
+    if (kind === 'chat') previewStatus.textContent = kText('Сообщения появятся после подключения канала Twitch.');
   } });
   details.addEventListener('input', event => {
     if (!(previewKey || previewTask) || event.target === controls.file) return;
@@ -2793,13 +2800,13 @@ function editSource(existing, audio = false, initialType) {
   });
   catalog.editor.append(previewPane, fields);
   let committed = false;
-  openDialog('Добавить источник', [catalog.element], async () => {
+  openDialog(kText('Добавить источник'), [catalog.element], async () => {
     catalog.element.inert = true;
     try {
       await commit();
       committed = true;
     } finally { catalog.element.inert = false; }
-  }, 'Добавить', true, () => {
+  }, kText('Добавить'), true, () => {
     captureListVersion++;
     if (!committed) media.disconnect(draftId);
   });
@@ -2813,18 +2820,18 @@ function setupAudio() {
   const choices = {};
   const channels = structuredClone(project.recording.defaultAudio);
   const picker = devicePicker(channels, choices, true);
-  openDialog('Настройка звука', [
-    element('p', 'settings-note', 'Выберите устройства для всех сцен. КАДР запомнит их на этом компьютере. Изменить выбор можно в разделе «Настройки → Аудио».'),
+  openDialog(kText('Настройка звука'), [
+    element('p', 'settings-note', kText('Выберите устройства для всех сцен. КАДР запомнит их на этом компьютере. Изменить выбор можно в разделе «Настройки → Аудио».')),
     picker,
-    element('p', 'settings-note', 'Если у вас Bluetooth-наушники и отдельный микрофон, выберите их в разных строках.'),
+    element('p', 'settings-note', kText('Если у вас Bluetooth-наушники и отдельный микрофон, выберите их в разных строках.')),
   ], () => {
     audioDevices = saveDevices(choices);
     project.recording.defaultAudio = channels;
     save();
     refresh();
     void restoreSources();
-  }, 'Сохранить выбор', false, () => {
-    if (!audioDevices) message('Звук ещё не настроен. Откройте настройки аудио или нажмите «Начать запись».');
+  }, kText('Сохранить выбор'), false, () => {
+    if (!audioDevices) message(kText('Звук ещё не настроен. Откройте настройки аудио или нажмите «Начать запись».'));
     setTimeout(() => {
       if (!$('dialog').open && !$('settings-dialog').open) void recoveryDialog(true).catch(error => message(error.message, true));
     }, 0);
@@ -2834,7 +2841,7 @@ function setupAudio() {
 
 function settings(startTab, focusedCanvasId = canvasId) {
   if (!audioDevices) return setupAudio();
-  if (recorder.phase !== 'idle' || streamer.phase !== 'idle') return message('Сначала завершите запись и трансляцию.', true);
+  if (recorder.phase !== 'idle' || streamer.phase !== 'idle') return message(kText('Сначала завершите запись и трансляцию.'), true);
   const scene = selected();
   const stage = currentStage(scene);
   if ($('settings-dialog').open) return;
@@ -2843,6 +2850,8 @@ function settings(startTab, focusedCanvasId = canvasId) {
     $('settings-dialog').addEventListener('close', () => syncKeys(true), { once: true });
   }
   openSettings({ project, scene, stage, startTab, canvasId: focusedCanvasId, registerKeys, actions: hotkeyActions(), previewTheme: showTheme, startupDevices, quick: { ...quickStart }, editBroadcast: editTwitchBroadcast,
+    canReload:()=>recorder.phase==='idle' && streamer.phase==='idle' && !preparingOutput.size &&
+      !savingReplays && !recovering && !archiving && !replayBuffer.active && !outputs.camera && !outputs.projector,
     devices: structuredClone(audioDevices), defaultAudioStatus: id => defaultAudio.status(id), apply(recording, video, streaming, auto, quick, devices) {
     if (window.kadrDesktop) audioDevices = saveDevices(devices);
     setQuickStart('record', quick.record);
@@ -2881,7 +2890,7 @@ function updateSettingsAccess() {
   const busy = recorder.phase !== 'idle' || streamer.phase !== 'idle';
   for (const button of document.querySelectorAll('.controls :is(#parallel-settings, [data-action=settings])')) {
     button.disabled = busy;
-    button.title = busy ? 'Доступно после завершения записи и трансляции' : button.textContent;
+    button.title = busy ? kText('Доступно после завершения записи и трансляции') : button.textContent;
   }
 }
 
@@ -2894,18 +2903,18 @@ function updateStreamControls() {
   const { phase, stats } = streamer;
   button.dataset.phase = phase;
   button.disabled = phase === 'stopping' || preparingOutput.has('live');
-  button.title = phase === 'live' && streamer.job?.delay ? 'ПКМ — остановить сразу или отправить остаток буфера' : '';
-  button.textContent = { idle: 'Начать трансляцию', connecting: 'Отменить подключение', live: 'Завершить трансляцию',
-    buffering: 'Отменить запуск эфира', retrying: 'Отменить переподключение', stopping: 'Завершаю эфир…' }[phase];
+  button.title = phase === 'live' && streamer.job?.delay ? kText('ПКМ — остановить сразу или отправить остаток буфера') : '';
+  button.textContent = { idle: kText('Начать трансляцию'), connecting: kText('Отменить подключение'), live: kText('Завершить трансляцию'),
+    buffering: kText('Отменить запуск эфира'), retrying: kText('Отменить переподключение'), stopping: kText('Завершаю эфир…') }[phase];
   state.hidden = phase === 'idle';
   const platform = streamPlatforms[project.streaming.provider].label + (streamer.job?.archive ? ' · VOD' : '');
-  const details = stats ? [platform, stats.outMs > 0 && `${Math.floor(stats.outMs / 1000)} с`, streamEncoders[stats.encoder], stats.kbps && `${stats.kbps} кбит/с`,
-    stats.speed && stats.speed < .85 && 'Кодирование отстаёт'].filter(Boolean).join(' · ') : platform;
-  state.textContent = phase === 'live' ? `В эфире · ${details}`
-    : phase === 'retrying' ? `Обрыв связи · попытка ${streamer.retry.attempt}/${streamer.retry.limit} через ${streamer.retry.seconds} с`
-    : phase === 'buffering' ? `Буфер задержки · ${Math.ceil((stats?.bufferMs ?? (streamer.job?.delay ?? 0) * 1000) / 1000)} с`
-      : phase === 'connecting' ? `Подключение · ${platform}` : phase === 'stopping'
-        ? streamer.job?.delay && streamer.job.draining ? 'Отправляю остаток буфера' : 'Закрываю соединение' : '';
+  const details = stats ? [platform, stats.outMs > 0 && kFmt`${Math.floor(stats.outMs / 1000)} с`, streamEncoders[stats.encoder], stats.kbps && kFmt`${stats.kbps} кбит/с`,
+    stats.speed && stats.speed < .85 && kText('Кодирование отстаёт')].filter(Boolean).join(' · ') : platform;
+  state.textContent = phase === 'live' ? kFmt`В эфире · ${details}`
+    : phase === 'retrying' ? kFmt`Обрыв связи · попытка ${streamer.retry.attempt}/${streamer.retry.limit} через ${streamer.retry.seconds} с`
+    : phase === 'buffering' ? kFmt`Буфер задержки · ${Math.ceil((stats?.bufferMs ?? (streamer.job?.delay ?? 0) * 1000) / 1000)} с`
+      : phase === 'connecting' ? kFmt`Подключение · ${platform}` : phase === 'stopping'
+        ? streamer.job?.delay && streamer.job.draining ? kText('Отправляю остаток буфера') : kText('Закрываю соединение') : '';
   state.title = streamer.retry?.reason ?? state.textContent;
   if (phase === 'idle') button.prepend(symbol('broadcast'));
   button.setAttribute('aria-label', button.textContent);
@@ -2920,8 +2929,8 @@ bindContextMenu($('stream'), $('stream'), point => {
     if (streamer.phase === 'live') return streamer.stop('', immediate);
   };
   openPopup([
-    [streamer.job.delay ? 'Завершить с задержкой' : 'Завершить трансляцию', () => stop(false)],
-    ['Остановить сразу · сбросить буфер', () => stop(true), false, '', 'danger'],
+    [streamer.job.delay ? kText('Завершить с задержкой') : kText('Завершить трансляцию'), () => stop(false)],
+    [kText('Остановить сразу · сбросить буфер'), () => stop(true), false, '', 'danger'],
   ], $('stream'), point);
 });
 
@@ -2934,7 +2943,7 @@ async function outputButton(kind, action, output) {
   syncQuickSize();
   button.disabled = true;
   const caption = button.textContent;
-  button.textContent = 'Подготовка…';
+  button.textContent = kText('Подготовка…');
   try {
     await action(true);
   } catch (error) {
@@ -2972,8 +2981,8 @@ async function stream(direct = false) {
   const result = await recordingApi('live/credentials', { json: config });
   if (!result.saved) {
     if (recorder.phase === 'idle') return settings('stream');
-    return message(profile.auth === 'account' ? 'Привяжите Twitch в настройках перед записью.'
-      : 'Ключ трансляции не настроен. Его можно добавить в настройках перед записью.', true);
+    return message(profile.auth === 'account' ? kText('Привяжите Twitch в настройках перед записью.')
+      : kText('Ключ трансляции не настроен. Его можно добавить в настройках перед записью.'), true);
   }
   if (streamer.phase !== 'idle' || $('dialog').open || $('settings-dialog').open) return;
   const note = audioSyncNotice(profile.audioRate, platform.audio);
@@ -2981,31 +2990,31 @@ async function stream(direct = false) {
   if (direct) {
     await requestDevices('live', liveInputs());
     if (program() !== originalProgram || project.streaming.profiles[provider] !== profile ||
-        $('dialog').open || $('settings-dialog').open) throw Error('Программа или настройки изменились. Повторите запуск эфира.');
+        $('dialog').open || $('settings-dialog').open) throw Error(kText('Программа или настройки изменились. Повторите запуск эфира.'));
     const unavailable = missingAudio(liveInputs());
     if (!unavailable.length) return launch();
-    warnings.push(element('p', 'take-warning', 'Недоступны каналы звука · ' + unavailable.map(source => source.name).join(', ')));
+    warnings.push(element('p', 'take-warning', kText('Недоступны каналы звука · ') + unavailable.map(source => source.name).join(', ')));
   }
   const quick = input('checkbox', quickStart.live);
-  openDialog('Начать трансляцию', [
+  openDialog(kText('Начать трансляцию'), [
     ...warnings,
     element('strong', '', `${platform.label} · ${new URL(address).host}`),
-    ...(result.login ? [element('p', 'settings-note', `Канал @${result.login}`)] : []),
-    element('p', '', `${profile.width} × ${profile.height} · ${profile.fps} FPS · ${profile.bitrate} кбит/с · AAC ${profile.audioRate} кбит/с`),
-    element('p', 'settings-note', 'Программа «' + program().name + '» · звук по маршрутам микшера' +
-      (config.vod ? ' · отдельная дорожка архива Twitch (β)' : '')),
+    ...(result.login ? [element('p', 'settings-note', kFmt`Канал @${result.login}`)] : []),
+    element('p', '', kFmt`${profile.width} × ${profile.height} · ${profile.fps} FPS · ${profile.bitrate} кбит/с · AAC ${profile.audioRate} кбит/с`),
+    element('p', 'settings-note', kText('Программа «') + program().name + kText('» · звук по маршрутам микшера') +
+      (config.vod ? kText(' · отдельная дорожка архива Twitch (β)') : '')),
     ...missingAudio(liveInputs()).filter(s => !direct && defaultAudio.status(s.id)?.phase === 'offline').map(s =>
-      element('p', 'take-warning', 'Недоступен канал «' + s.name + '»')),
-    ...(profile.delay ? [element('p', 'settings-note', `Задержка эфира · ${profile.delay} с`)] : []),
-    ...(profile.reconnect ? [element('p', 'settings-note', `При обрыве КАДР повторит подключение до ${profile.reconnect} раз с интервалом ${profile.retrySeconds} с.`)] : []),
-    ...(address.startsWith('rtmp:') ? [element('p', 'rate-notice load', 'Этот сервер принимает RTMP без шифрования.')]: []),
+      element('p', 'take-warning', kText('Недоступен канал «') + s.name + '»')),
+    ...(profile.delay ? [element('p', 'settings-note', kFmt`Задержка эфира · ${profile.delay} с`)] : []),
+    ...(profile.reconnect ? [element('p', 'settings-note', kFmt`При обрыве КАДР повторит подключение до ${profile.reconnect} раз с интервалом ${profile.retrySeconds} с.`)] : []),
+    ...(address.startsWith('rtmp:') ? [element('p', 'rate-notice load', kText('Этот сервер принимает RTMP без шифрования.'))]: []),
     ...(note ? [element('p', 'rate-notice load', note)] : []),
-    field('В следующий раз выходить в эфир одной кнопкой без подтверждения', quick),
+    field(kText('В следующий раз выходить в эфир одной кнопкой без подтверждения'), quick),
   ], async () => {
     await requestDevices('live', liveInputs());
     launch();
     setQuickStart('live', quick.checked);
-  }, 'Начать трансляцию', false, () => { if (streamer.phase === 'idle') releaseDevices('live'); });
+  }, kText('Начать трансляцию'), false, () => { if (streamer.phase === 'idle') releaseDevices('live'); });
 
   function launch() {
     try { assertConnected(liveInputs()); }
@@ -3039,21 +3048,21 @@ function updateRecordControls() {
   const button = $('record');
   const count = stageCanvases(selected()).length;
   button.disabled = preparingOutput.has('record') || ['starting', 'saving'].includes(recorder.phase) || (recorder.phase === 'idle' && !count);
-  button.title = count ? '' : 'Включите хотя бы один холст на этом этапе.';
+  button.title = count ? '' : kText('Включите хотя бы один холст на этом этапе.');
   button.classList.toggle('recording', active);
-  button.textContent = active ? 'Остановить запись' : { starting: 'Подготовка…', saving: 'Сохранение…', idle: count > 1 ? `Начать запись (${count})` : 'Начать запись' }[recorder.phase];
+  button.textContent = active ? kText('Остановить запись') : { starting: kText('Подготовка…'), saving: kText('Сохранение…'), idle: count > 1 ? kFmt`Начать запись (${count})` : kText('Начать запись') }[recorder.phase];
   button.setAttribute('aria-label', button.textContent);
   $('pause').hidden = !active;
   $('pause').disabled = recorder.switching;
-  $('pause').textContent = recorder.phase === 'paused' ? 'Продолжить запись' : 'Приостановить запись';
+  $('pause').textContent = recorder.phase === 'paused' ? kText('Продолжить запись') : kText('Приостановить запись');
   $('pause').title = $('pause').textContent;
   $('pause').setAttribute('aria-label', $('pause').textContent);
   $('pause').prepend(symbol(recorder.phase === 'paused' ? 'media' : 'pause'));
   $('clock').dataset.phase = recorder.phase;
   if (active) $('take-links').hidden = true;
   $('record-light').className = active ? (recorder.phase === 'paused' ? 'paused' : 'live') : '';
-  $('capture-state').textContent = recorder.switching && active ? 'Смена этапа…'
-    : { idle: 'Готово', starting: 'Подготовка', recording: 'Идёт запись', paused: 'На паузе', saving: 'Сохранение' }[recorder.phase];
+  $('capture-state').textContent = recorder.switching && active ? kText('Смена этапа…')
+    : { idle: kText('Готово'), starting: kText('Подготовка'), recording: kText('Идёт запись'), paused: kText('На паузе'), saving: kText('Сохранение') }[recorder.phase];
   $('capture-state').dataset.phase = recorder.phase;
   refreshStages();
   refreshCanvasTabs();
@@ -3070,7 +3079,7 @@ function allSources() { return project.scenes.flatMap(scene => scene.sources); }
 function assertConnected(sources) {
   const stopped = sources.find(source => !source.global && source.visible && !(source.type === 'microphone' && source.muted) &&
     (liveType(source) || assetType(source.type) || externalVideo(source)) && !media.resources.has(source.id));
-  if (stopped) throw Error(`Перед записью подключите «${stopped.name}» в списке источников.`);
+  if (stopped) throw Error(kFmt`Перед записью подключите «${stopped.name}» в списке источников.`);
 }
 
 function recordedScene(scene, item) {
@@ -3080,7 +3089,7 @@ function recordedScene(scene, item) {
 function audioRoutes(scene, item, mode = item.audioMode) {
   if (mode === 'mix') {
     const resolveSources = () => (item.kind === 'program' ? programAudioSources(recordedScene(scene, item)) : outputScene(item).sources).filter(canCarryAudio);
-    return item.kind === 'program' || resolveSources().length ? [{ name: 'Общий звук', resolveSources }] : [];
+    return item.kind === 'program' || resolveSources().length ? [{ name: kText('Общий звук'), resolveSources }] : [];
   }
   if (mode !== 'tracks') return [];
   const catalog = new Map([...project.recording.defaultAudio, ...allSources()].filter(canCarryAudio).map(source => [source.id, source]));
@@ -3101,29 +3110,29 @@ function checkAudio(scene, stage, compact = false, preparing = false) {
     counts.push(tracks.length);
     const entry = element('div', 'take-channels');
     const count = tracks.length;
-    const audio = count ? count + ' ' + (count === 1 ? 'дорожка' : count < 5 ? 'дорожки' : 'дорожек') : 'Без звука';
+    const audio = count ? count + ' ' + (count === 1 ? kText('дорожка') : count < 5 ? kText('дорожки') : kText('дорожек')) : kText('Без звука');
     entry.append(element('strong', '', compact ? audio : item.name + ' · ' + audio));
     if (item.removedAudio) {
       affectedId ??= item.id;
-      entry.append(element('div', 'take-warning', 'После удаления источника убраны пустые аудиодорожки.'));
+      entry.append(element('div', 'take-warning', kText('После удаления источника убраны пустые аудиодорожки.')));
       risk = true;
     }
     for (const [index, track] of tracks.entries()) {
       const sources = track.resolveSources();
-      if (possibleEcho(sources)) entry.append(element('div', 'take-warning', 'Дорожка ' + (index + 1) + ' · приложение может дублироваться в системном звуке.'));
+      if (possibleEcho(sources)) entry.append(element('div', 'take-warning', kText('Дорожка ') + (index + 1) + kText(' · приложение может дублироваться в системном звуке.')));
       const issues = sources.map(source => {
         const owner = item.audioMode === 'mix' && item.kind === 'layers'
           ? scene.sources.find(original => original.id === source.id) ?? source : source;
         return channelIssue(owner, media.resources.get(owner.id), defaultAudio.status(owner.id));
       });
-      const silent = issues.every(Boolean) && !(preparing && (issues.includes('подключается') || sources.some(connectingSource)));
+      const silent = issues.every(Boolean) && !(preparing && (issues.includes(kText('подключается')) || sources.some(connectingSource)));
       const labels = sources.map((s, i) => s.name + (issues[i] ? ' (' + issues[i] + ')' : ''));
-      const label = (index + 1) + '. ' + track.name + ' · ' + (labels.join(', ') || 'Нет активных источников');
+      const label = (index + 1) + '. ' + track.name + ' · ' + (labels.join(', ') || kText('Нет активных источников'));
       entry.append(element('div', silent || issues.some(Boolean) ? 'take-warning' : '', label));
       if (silent) {
         affectedId ??= item.id;
         risk = true;
-        entry.append(element('strong', 'take-warning', 'На этой дорожке возможна тишина.'));
+        entry.append(element('strong', 'take-warning', kText('На этой дорожке возможна тишина.')));
       }
     }
     entries.push(entry);
@@ -3136,20 +3145,20 @@ function recordingPlans(scene, stage) {
   const configuration = project.recording;
   const dimensions = project.settings;
   const outputs = stageCanvases(scene, stage);
-  if (!outputs.length) throw Error(`Включите хотя бы один холст на этапе «${stage.name}».`);
+  if (!outputs.length) throw Error(kFmt`Включите хотя бы один холст на этапе «${stage.name}».`);
   return outputs.map((item, index) => {
-    const title = name(item.name, `Запись ${index + 1}`);
+    const title = name(item.name, kFmt`Запись ${index + 1}`);
     const selectedIds = new Set(item.sourceIds);
     const groupSources = () => outputScene(item).sources;
     const videoSources = item.kind === 'program' ? () => recordedScene(scene, item).sources : groupSources;
     const sources = videoSources();
     if (item.kind === 'layers' && (sources.length !== selectedIds.size || (!sources.length && item.background === defaultBackground && !item.recordDrawings))) {
-      throw Error(`Для «${title}» выберите видеослои, цвет подложки или включите «Рисунки в запись».`);
+      throw Error(kFmt`Для «${title}» выберите видеослои, цвет подложки или включите «Рисунки в запись».`);
     }
     assertConnected(sources.filter(source => !audioOnly(source)));
     const tracks = audioRoutes(scene, item);
     if (item.audioMode === 'tracks' && (!tracks.length || tracks.some(track => !track.expected || track.resolveSources().length !== track.expected))) {
-      throw Error(`Проверьте источники звука «${title}».`);
+      throw Error(kFmt`Проверьте источники звука «${title}».`);
     }
     const details = { name: title, format: item.format || configuration.format, tracks, encoding:encodingFor(item,configuration) };
     const canvas = document.createElement('canvas');
@@ -3189,9 +3198,9 @@ function prepareStageRecording(scene, stage) {
 
 function recordingFolderField(directory) {
   const path = element('div', 'record-directory');
-  const browse = element('button', '', 'Обзор…');
+  const browse = element('button', '', kText('Обзор…'));
   browse.type = 'button';
-  path.append(field('Папка сохранения', directory), browse);
+  path.append(field(kText('Папка сохранения'), directory), browse);
   if (window.kadrDesktop) {
     browse.onclick = async () => {
       browse.disabled = true;
@@ -3208,7 +3217,7 @@ function recordingFolderField(directory) {
   }
   const browser = element('section', 'record-folder-browser');
   browser.id = 'record-folder-browser';
-  browser.setAttribute('aria-label', 'Просмотр папок');
+  browser.setAttribute('aria-label', kText('Просмотр папок'));
   browse.setAttribute('aria-controls', browser.id);
   const setOpen = open => {
     browser.hidden = !open;
@@ -3226,16 +3235,16 @@ function recordingFolderField(directory) {
   async function openFolder(value) {
     browse.disabled = true;
     setOpen(true);
-    browser.replaceChildren(element('p', 'settings-note', 'Загружаю папки…'));
+    browser.replaceChildren(element('p', 'settings-note', kText('Загружаю папки…')));
     try {
       const listing = await recordingApi('directories', { json: { directory: value } });
       if (!browser.isConnected) return;
       const current = element('p', 'record-folder-path', listing.directory);
       current.title = listing.directory;
       const controls = element('div', 'record-folder-controls');
-      const up = control('Вверх', () => openFolder(listing.parent));
+      const up = control(kText('Вверх'), () => openFolder(listing.parent));
       up.disabled = !listing.parent;
-      const pick = control('Выбрать эту папку', () => {
+      const pick = control(kText('Выбрать эту папку'), () => {
         directory.value = listing.directory;
         directory.dispatchEvent(new Event('input'));
         setOpen(false);
@@ -3244,7 +3253,7 @@ function recordingFolderField(directory) {
       controls.append(up, pick);
       const folders = element('div', 'record-folder-list');
       folders.append(...listing.folders.map(folder => control(folder.name, () => openFolder(folder.path))));
-      if (!listing.folders.length) folders.append(element('p', 'settings-note', 'Вложенных папок нет.'));
+      if (!listing.folders.length) folders.append(element('p', 'settings-note', kText('Вложенных папок нет.')));
       browser.replaceChildren(current, controls, folders);
       up.focus();
       if (up.disabled) pick.focus();
@@ -3270,7 +3279,7 @@ async function record(direct = false) {
   const scene = selected();
   const stage = currentStage(scene);
   const canvases = stageCanvases(scene, stage);
-  if (!canvases.length) return message(`Включите хотя бы один холст на этапе «${stage.name}».`, true);
+  if (!canvases.length) return message(kFmt`Включите хотя бы один холст на этапе «${stage.name}».`, true);
   let connecting = true;
   const inputs = stageInputs(scene, stage);
   const preparing = requestDevices('record', inputs).finally(() => { connecting = false; });
@@ -3278,7 +3287,7 @@ async function record(direct = false) {
   if (direct && /^[A-Z]:[\\/]/i.test(folder) && !/[:*?"<>|]/.test(folder.slice(2))) {
     const [disk] = await Promise.all([recordingApi('space', { json: { directory: folder } }).catch(() => null), preparing]);
     if (selected() !== scene || currentStage(scene) !== stage || $('dialog').open || $('settings-dialog').open ||
-        project.recording.directory !== folder) throw Error('Условия записи изменились. Повторите запуск записи.');
+        project.recording.directory !== folder) throw Error(kText('Условия записи изменились. Повторите запуск записи.'));
     const check = checkAudio(scene, stage);
     const rate = bitratePlan(project.settings, project.recording, check.counts,canvases).total * 125;
     if (disk && disk.free - disk.pending >= rate * 2 * 900 && !check.risk && !missingAudio(inputs).length) {
@@ -3295,17 +3304,17 @@ async function record(direct = false) {
     const format = formats[canvas.format || project.recording.format].label.split(' (')[0];
     const row = element('li');
     const isMain = canvas === mainCanvas(scene);
-    const title = element('div', '', isMain ? 'Основной' : canvas.name);
+    const title = element('div', '', isMain ? kText('Основной') : canvas.name);
     title.append(element('small','record-start-format',encodingLabel(encodingFor(canvas,project.recording))));
-    if (studio && isMain) title.append(element('small', 'record-start-format', 'Программа · ' + program().name));
-    if (isMain && canvas.name !== 'Основной') title.append(element('small', 'record-start-format', `Имя файла · ${canvas.name}`));
+    if (studio && isMain) title.append(element('small', 'record-start-format', kText('Программа · ') + program().name));
+    if (isMain && canvas.name !== kText('Основной')) title.append(element('small', 'record-start-format', kFmt`Имя файла · ${canvas.name}`));
     row.append(title, element('span', 'record-start-format', format));
     outputs.append(row);
   }
   const fps = captureFps(project.settings, canvases.length,canvases,project.recording);
   const mode = `${project.settings.outputWidth} × ${project.settings.outputHeight} · ${fps} FPS`;
   summary.append(element('strong', 'record-start-path', `${scene.name} / ${stage.name}`),
-    element('div', 'record-start-label', mode + (fps < project.settings.fps ? ' · ограничение захвата' : '')), outputs);
+    element('div', 'record-start-label', mode + (fps < project.settings.fps ? kText(' · ограничение захвата') : '')), outputs);
   const review = checkAudio(scene, stage, true, connecting);
   function displayAudio(panel) {
     [...panel.children].forEach((entry, index) => {
@@ -3318,9 +3327,9 @@ async function record(direct = false) {
   displayAudio(review.panel);
   const consent = input('checkbox', false);
   consent.id = 'accept-audio-risk';
-  const approval = field('Продолжить с текущим звуком, даже если дорожка пустая', consent);
+  const approval = field(kText('Продолжить с текущим звуком, даже если дорожка пустая'), consent);
   approval.hidden = !review.risk;
-  const configure = element('button', '', 'Настроить звук…');
+  const configure = element('button', '', kText('Настроить звук…'));
   configure.type = 'button';
   configure.disabled = streamer.phase !== 'idle';
   configure.onclick = () => { closeDialog(); settings('parallel', checkAudio(scene, stage).affectedId ?? canvases[0].id); };
@@ -3342,10 +3351,10 @@ async function record(direct = false) {
         const gb = free / 1e9;
         const minutes = Math.floor(gb * 30 / perHour);
         space.className = minutes < 15 ? 'take-warning' : 'settings-note';
-        const time = minutes < 60 ? minutes + ' мин' : Math.floor(minutes / 60) + ' ч ' + minutes % 60 + ' мин';
+        const time = minutes < 60 ? minutes + kText(' мин') : Math.floor(minutes / 60) + kText(' ч ') + minutes % 60 + kText(' мин');
         const format = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-        space.textContent = `Свободно ${format.format(gb)} ГБ · около ${format.format(perHour)} ГБ/ч · с запасом на сборку ≈ ${time}`;
-      } catch { if (folder === directory.value.trim()) space.textContent = 'Не удалось оценить свободное место.'; }
+        space.textContent = kFmt`Свободно ${format.format(gb)} ГБ · около ${format.format(perHour)} ГБ/ч · с запасом на сборку ≈ ${time}`;
+      } catch { if (folder === directory.value.trim()) space.textContent = kText('Не удалось оценить свободное место.'); }
     }, 200);
   }
   directory.oninput = checkSpace;
@@ -3362,16 +3371,16 @@ async function record(direct = false) {
   }
   const audioTimer = setInterval(refreshAudio, 700);
   const quick = input('checkbox', quickStart.record);
-  openDialog('Проверка перед записью', [summary, configure, approval, ...recordingFolderField(directory), space,
-    field('В следующий раз сразу записывать в эту папку', quick),
-    element('p', 'settings-note', 'В выбранной папке появится отдельная папка сеанса.')], async () => {
+  openDialog(kText('Проверка перед записью'), [summary, configure, approval, ...recordingFolderField(directory), space,
+    field(kText('В следующий раз сразу записывать в эту папку'), quick),
+    element('p', 'settings-note', kText('В выбранной папке появится отдельная папка сеанса.'))], async () => {
     await preparing;
     const folder = directory.value.trim();
-    if (!/^[A-Z]:[\\/]/i.test(folder) || /[:*?"<>|]/.test(folder.slice(2))) throw Error('Укажите полный путь к локальной папке, например D:\\Видео.');
-    if (refreshAudio() && !consent.checked) throw Error('Проверьте звук или подтвердите запись с текущими назначениями.');
+    if (!/^[A-Z]:[\\/]/i.test(folder) || /[:*?"<>|]/.test(folder.slice(2))) throw Error(kText('Укажите полный путь к локальной папке, например D:\\Видео.'));
+    if (refreshAudio() && !consent.checked) throw Error(kText('Проверьте звук или подтвердите запись с текущими назначениями.'));
     launch(folder);
     setQuickStart('record', quick.checked);
-  }, 'Начать запись', false, () => {
+  }, kText('Начать запись'), false, () => {
     clearInterval(audioTimer);
     clearTimeout(spaceTimer);
     if (recorder.phase === 'idle') releaseDevices('record');
@@ -3398,7 +3407,7 @@ async function startRecording(prepared) {
       const { free, pending } = await recordingApi('space', { json: { directory: prepared.settings.directory } });
       if (!watching || recorder.phase === 'idle') return;
       const seconds = (free - pending) / (recordingRate * 2);
-      diskWarning = seconds < 300 ? (seconds < 60 ? 'Мало места · завершите запись' : 'Мало места · осталось около ' + Math.floor(seconds / 60) + ' мин') : '';
+      diskWarning = seconds < 300 ? (seconds < 60 ? kText('Мало места · завершите запись') : kText('Мало места · осталось около ') + Math.floor(seconds / 60) + kText(' мин')) : '';
       showLoad();
     } catch { /* The next check retries if the drive was temporarily unavailable. */ }
   };
@@ -3420,10 +3429,10 @@ async function startRecording(prepared) {
   lastTake = result;
   const saved = result.results.filter(file => !file.error).length;
   const failed = result.results.length - saved;
-  const text = failed ? `Сохранено ${saved} из ${result.results.length} · Ошибка записи`
-    : saved === 1 ? `Запись сохранена: ${result.results[0].name}` : `Сохранено файлов: ${saved}`;
+  const text = failed ? kFmt`Сохранено ${saved} из ${result.results.length} · Ошибка записи`
+    : saved === 1 ? kFmt`Запись сохранена: ${result.results[0].name}` : kFmt`Сохранено файлов: ${saved}`;
   const warnings = result.results.reduce((count, file) => count + (file.sync?.warnings.length ?? 0), 0);
-  const status = warnings ? `Есть предупреждения · ${text}` : text;
+  const status = warnings ? kFmt`Есть предупреждения · ${text}` : text;
   message(result.error ? `${status} ${result.error}` : status, Boolean(failed || result.error || warnings));
   $('take-links').hidden = false;
   $('take-folder').hidden = !window.kadrDesktop || !result.directory || !saved;
@@ -3437,13 +3446,13 @@ function recoveryDialog(automatic = false) {
 }
 
 function recordingResult() {
-  if (!lastTake) return message('В этом сеансе ещё не было записей.');
+  if (!lastTake) return message(kText('В этом сеансе ещё не было записей.'));
   const fields = lastTake.results.map(file => {
     const line = element('div', 'field');
-    const sync = file.sync?.corrected.map(change => `Дорожка ${change.track}: скорректировано расхождение ${Math.abs(change.driftMs)} мс.`) ?? [];
-    const stats = file.stats ? [file.stats.encoder + ' · кадров ' + file.stats.frames +
-      (file.stats.dropped!=null ? ' · пропущено ' + file.stats.dropped : ' · повторено ' + file.stats.repeated)] : [];
-    const detail = file.error ? `${file.error}\nПромежуточные данные: ${file.scratch}` : [file.path, ...stats, ...sync, ...(file.sync?.warnings ?? [])].join('\n');
+    const sync = file.sync?.corrected.map(change => kFmt`Дорожка ${change.track}: скорректировано расхождение ${Math.abs(change.driftMs)} мс.`) ?? [];
+    const stats = file.stats ? [file.stats.encoder + kText(' · кадров ') + file.stats.frames +
+      (file.stats.dropped!=null ? kText(' · пропущено ') + file.stats.dropped : kText(' · повторено ') + file.stats.repeated)] : [];
+    const detail = file.error ? kFmt`${file.error}\nПромежуточные данные: ${file.scratch}` : [file.path, ...stats, ...sync, ...(file.sync?.warnings ?? [])].join('\n');
     const value = element('textarea');
     value.value = detail;
     value.readOnly = true;
@@ -3454,7 +3463,7 @@ function recordingResult() {
     return line;
   });
   if (window.kadrDesktop && lastTake.directory) fields.push(folderButton(lastTake.directory));
-  openDialog('Последняя запись', fields, () => {}, 'Закрыть');
+  openDialog(kText('Последняя запись'), fields, () => {}, kText('Закрыть'));
 }
 
 function showLoad() {
@@ -3462,32 +3471,32 @@ function showLoad() {
   const badge = $('record-encoder');
   badge.hidden = !encoders.length;
   const labels = [...new Set(encoders.map(item => item.label))];
-  badge.textContent = labels.length > 1 ? 'Кодировщики · ' + encoders.length : labels[0] ?? '';
+  badge.textContent = labels.length > 1 ? kText('Кодировщики · ') + encoders.length : labels[0] ?? '';
   badge.title = encoders.map(item => item.name + ' · ' + item.label +
-    (item.frames!=null ? ' · кадров ' + item.frames + ' · пропущено ' + item.dropped : '') +
-    (item.repeated ? ' · повторено кадров ' + item.repeated : '')).join('\n');
+    (item.frames!=null ? kText(' · кадров ') + item.frames + kText(' · пропущено ') + item.dropped : '') +
+    (item.repeated ? kText(' · повторено кадров ') + item.repeated : '')).join('\n');
   const visible = project.recording.showLoad;
   $('toggle-load').setAttribute('aria-pressed', visible);
   $('load-data').hidden = !visible;
   const percent = value => value === null || value === undefined ? '—' : `${value}%`;
-  const load = `CPU ${percent(loadSample?.cpu)} · GPU ${percent(loadSample?.gpu)} · Кодирование ${percent(loadSample?.videoEncoder)}`;
+  const load = kFmt`CPU ${percent(loadSample?.cpu)} · GPU ${percent(loadSample?.gpu)} · Кодирование ${percent(loadSample?.videoEncoder)}`;
   if ($('load-data').textContent !== load) $('load-data').textContent = load;
-  $('toggle-load').title = visible ? load + ' · Скрыть показатели' : 'Показать показатели нагрузки';
-  const limits = [['CPU', loadSample?.cpu], ['GPU', loadSample?.gpu], ['кодировщика GPU', loadSample?.videoEncoder]];
+  $('toggle-load').title = visible ? load + kText(' · Скрыть показатели') : kText('Показать показатели нагрузки');
+  const limits = [['CPU', loadSample?.cpu], ['GPU', loadSample?.gpu], [kText('кодировщика GPU'), loadSample?.videoEncoder]];
   const high = limits.filter(([, value]) => value >= 85).map(([label, value]) => `${label} ${value}%`);
   const slow = recorder.phase === 'recording' && recorder.actualFps !== null && recorder.actualFps < project.settings.fps * 0.84;
   const limit = renderRate < project.settings.fps;
   const reduced = recorder.phase==='recording' && performance.now()<reducedPreviewUntil;
-  const details = diskWarning ? diskWarning : high.length ? `Высокая нагрузка: ${high.join(', ')}`
-    : limit ? `Лимит захвата ${renderRate} из ${project.settings.fps} FPS`
-      : slow ? `Холст рисует ${recorder.actualFps.toFixed(0)} из ${project.settings.fps} кадр/с`
-        : reduced ? 'Предпросмотр временно до 30 FPS' : captureRisk ? 'Высокая нагрузка при выбранных настройках' : '';
+  const details = diskWarning ? diskWarning : high.length ? kFmt`Высокая нагрузка: ${high.join(', ')}`
+    : limit ? kFmt`Лимит захвата ${renderRate} из ${project.settings.fps} FPS`
+      : slow ? kFmt`Холст рисует ${recorder.actualFps.toFixed(0)} из ${project.settings.fps} кадр/с`
+        : reduced ? kText('Предпросмотр временно до 30 FPS') : captureRisk ? kText('Высокая нагрузка при выбранных настройках') : '';
   $('load-warning').hidden = (recorder.phase === 'idle' && streamer.phase === 'idle') || !details;
   $('load-warning').title = details;
   if ($('load-warning').textContent !== details) $('load-warning').textContent = details;
   $('load-warning').title = [details, captureRisk].filter(Boolean).join('\n');
   const fps = (recorder.phase === 'recording' && recorder.actualFps !== null ? `${recorder.actualFps.toFixed(0)} / ${project.settings.fps} FPS` : `${project.settings.fps} FPS`) +
-    (reduced ? ' · просмотр 30' : '');
+    (reduced ? kText(' · просмотр 30') : '');
   if ($('fps').textContent !== fps) $('fps').textContent = fps;
 }
 
@@ -3527,14 +3536,14 @@ function commitProgram(scene) {
 function updateStudio() {
   const same = programId === project.selectedId;
   const dirty = same && studioDirty();
-  $('program-label').textContent = (streamer.phase === 'live' ? 'В эфире' : 'Программа') + ' · ' + program().name;
+  $('program-label').textContent = (streamer.phase === 'live' ? kText('В эфире') : kText('Программа')) + ' · ' + program().name;
   $('transition-now').disabled = same && !dirty;
-  $('preview-title').textContent = (dirty ? 'Черновик · ' : 'Предпросмотр · ') + selected().name;
+  $('preview-title').textContent = (dirty ? kText('Черновик · ') : kText('Предпросмотр · ')) + selected().name;
   $('preview-label').classList.toggle('has-draft', dirty);
   $('discard-draft').hidden = !dirty;
   $('discard-draft').disabled = recorder.phase !== 'idle' && dirty && membershipDiffers(committed);
-  $('discard-draft').title = $('discard-draft').disabled ? 'Состав слоёв можно вернуть после остановки записи' : 'Вернуть слои из программы';
-  $('program-label').title = 'Изменения композиции появятся после перехода. Микшер и рисование работают сразу.';
+  $('discard-draft').title = $('discard-draft').disabled ? kText('Состав слоёв можно вернуть после остановки записи') : kText('Вернуть слои из программы');
+  $('program-label').title = kText('Изменения композиции появятся после перехода. Микшер и рисование работают сразу.');
 }
 
 function membershipDiffers(frame) {
@@ -3547,7 +3556,7 @@ function resetStudio() {
   if (!committed || !studioDirty() || drag || $('discard-draft').disabled) return;
   const scene = committed.scene;
   const removed = scene.sources.filter(source => !committed.refs.includes(source));
-  const finish = startEdit('Сброс черновика', true, null);
+  const finish = startEdit(kText('Сброс черновика'), true, null);
   restore(committed);
   for (const fields of routingChanges.slice().reverse()) applyAssignments(fields, false);
   reconcileSources(project);
@@ -3630,7 +3639,7 @@ function canStep(redo) {
 function stepLayers(redo = false) {
   const edit = layerHistory.next(redo);
   if (!edit) return;
-  if (!canStep(redo)) return message(edit.scene !== selected() ? 'Откройте сцену «' + edit.scene.name + '» для отмены.' : 'Состав слоёв можно менять после остановки записи.', true);
+  if (!canStep(redo)) return message(edit.scene !== selected() ? kText('Откройте сцену «') + edit.scene.name + kText('» для отмены.') : kText('Состав слоёв можно менять после остановки записи.'), true);
   const previous = edit.scene.sources.slice();
   layerHistory.step(redo);
   const removed = previous.filter(source => !edit.scene.sources.includes(source));
@@ -3651,7 +3660,7 @@ function stepLayers(redo = false) {
   if (added.length) {
     void restoreSources(added);
     if (added.some(source => displayType(source) && !media.resources.has(source.id))) {
-      message('Слои восстановлены. Для захвата снова выберите экран или окно.');
+      message(kText('Слои восстановлены. Для захвата снова выберите экран или окно.'));
     }
   }
 }
@@ -3678,7 +3687,7 @@ function toggleStudio() {
   };
   if (programId !== project.selectedId || studioDirty()) {
     $('popup').hidden = true;
-    openDialog('Выйти из студии?', [element('p', '', 'В программу сразу попадёт текущий предпросмотр «' + selected().name + '».')], exit, 'Показать и выйти');
+    openDialog(kText('Выйти из студии?'), [element('p', '', kText('В программу сразу попадёт текущий предпросмотр «') + selected().name + '».')], exit, kText('Показать и выйти'));
   } else exit();
 }
 
@@ -3692,31 +3701,31 @@ function download(blob, fileName) {
 }
 
 function exportCollection() {
-  download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), 'Коллекция сцен.workbench.json');
+  download(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), kText('Коллекция сцен.workbench.json'));
 }
 
 let archiving = false;
 function exportArchive() {
   const redact = input('checkbox', false);
-  const note = element('p', 'take-warning', 'Личная копия не зашифрована. Она содержит адреса виджетов и настройки плагинов. Ключи из хранилища Windows и сами плагины в архив не входят.');
+  const note = element('p', 'take-warning', kText('Личная копия не зашифрована. Она содержит адреса виджетов и настройки плагинов. Ключи из хранилища Windows и сами плагины в архив не входят.'));
   const progress = element('div', 'settings-note');
   redact.onchange = () => {
-    note.textContent = redact.checked ? 'Будут исключены адреса виджетов, чатов и ручных серверов, настройки плагинов, пути и идентификаторы устройств. Проверьте тексты и сами медиа перед отправкой.'
-      : 'Личная копия включает адреса виджетов и настройки плагинов. Файл не зашифрован.';
+    note.textContent = redact.checked ? kText('Будут исключены адреса виджетов, чатов и ручных серверов, настройки плагинов, пути и идентификаторы устройств. Проверьте тексты и сами медиа перед отправкой.')
+      : kText('Личная копия включает адреса виджетов и настройки плагинов. Файл не зашифрован.');
   };
-  openDialog('Архив коллекции', [
-    element('strong', '', 'Сцен · ' + project.scenes.length + '   /   Медиаисточников · ' + mediaSources(project).length),
-    element('p', 'settings-note', 'Сцены, этапы, холсты, настройки и локальные медиа сохранятся одним файлом .kadr.'),
-    field('Подготовить копию для передачи', redact), note, progress,
+  openDialog(kText('Архив коллекции'), [
+    element('strong', '', kText('Сцен · ') + project.scenes.length + kText('   /   Медиаисточников · ') + mediaSources(project).length),
+    element('p', 'settings-note', kText('Сцены, этапы, холсты, настройки и локальные медиа сохранятся одним файлом .kadr.')),
+    field(kText('Подготовить копию для передачи'), redact), note, progress,
   ], async () => {
     archiving = true;
     redact.disabled = true;
     try {
       const archive = await packCollection(redact.checked ? shareable(project) : structuredClone(project),
         key => asset('get', key), text => { progress.textContent = text; });
-      download(archive, 'КАДР ' + new Date().toLocaleDateString('sv-SE') + (redact.checked ? ' общий' : '') + '.kadr');
+      download(archive, kText('КАДР ') + new Date().toLocaleDateString('sv-SE') + (redact.checked ? kText(' общий') : '') + '.kadr');
     } finally { archiving = false; redact.disabled = false; }
-  }, 'Сохранить архив');
+  }, kText('Сохранить архив'));
 }
 
 async function restoreSources(sources = allSources()) {
@@ -3740,15 +3749,15 @@ async function restoreSources(sources = allSources()) {
   if (backingProject !== project) return;
   if (candidates.length) save();
   if (results.some(result => result.status === 'rejected' && result.reason?.name !== 'AbortError')) {
-    message('Некоторые источники требуют подключения. Проверьте список источников.');
+    message(kText('Некоторые источники требуют подключения. Проверьте список источников.'));
   }
   refresh();
 }
 
 async function importCollection(file, previous = false) {
-  if (!file) return message('Локальной копии перед импортом пока нет.');
+  if (!file) return message(kText('Локальной копии перед импортом пока нет.'));
   if (archiving || recorder.phase !== 'idle' || streamer.phase !== 'idle' || replayBuffer.active) {
-    return message('Сначала завершите запись, эфир и буфер повтора.', true);
+    return message(kText('Сначала завершите запись, эфир и буфер повтора.'), true);
   }
   archiving = true;
   try {
@@ -3760,7 +3769,7 @@ async function importCollection(file, previous = false) {
       files = result.files;
       missing = result.missing;
     } else {
-      if (file.size > 10_000_000) throw Error('Размер файла коллекции превышает 10 МБ.');
+      if (file.size > 10_000_000) throw Error(kText('Размер файла коллекции превышает 10 МБ.'));
       incoming = readProject(JSON.parse(await file.text()));
       missing = [];
       for (const source of mediaSources(incoming)) {
@@ -3770,18 +3779,18 @@ async function importCollection(file, previous = false) {
     if (!previous) for (const source of [...incoming.recording.defaultAudio,...incoming.scenes.flatMap(scene=>scene.sources)]) {
       for (const entry of [...source.obsAudio,...(source.obsVideo ?? [])]) entry.enabled = false;
     }
-    if ($('dialog').open || $('settings-dialog').open) throw Error('Закройте открытое окно и повторите импорт.');
+    if ($('dialog').open || $('settings-dialog').open) throw Error(kText('Закройте открытое окно и повторите импорт.'));
     message('');
     const progress = element('div', 'settings-note');
     const keys = input('checkbox', previous);
-    const fields = [element('strong', '', 'Сцен · ' + incoming.scenes.length + '   /   Медиа · ' + (files?.size ?? 'по ссылкам')),
-      element('p', '', 'Текущая коллекция будет заменена. Вернуть её можно через «Сцены → До последнего импорта».'),
-      element('p', 'settings-note', 'Импортируйте только доверенные проекты. Подключатся доступные устройства, виджеты и установленные плагины.')];
-    if (missing.length) fields.push(element('div', 'take-warning', 'Потребуется указать файлы для ' + missing.map(s => '«' + s.name + '»').join(', ')));
-    if (incoming.recording.globalKeys.length) fields.push(field('Включить глобальные клавиши из коллекции', keys));
+    const fields = [element('strong', '', kText('Сцен · ') + incoming.scenes.length + kText('   /   Медиа · ') + (files?.size ?? kText('по ссылкам'))),
+      element('p', '', kText('Текущая коллекция будет заменена. Вернуть её можно через «Сцены → До последнего импорта».')),
+      element('p', 'settings-note', kText('Импортируйте только доверенные проекты. Подключатся доступные устройства, виджеты и установленные плагины.'))];
+    if (missing.length) fields.push(element('div', 'take-warning', kText('Потребуется указать файлы для ') + missing.map(s => '«' + s.name + '»').join(', ')));
+    if (incoming.recording.globalKeys.length) fields.push(field(kText('Включить глобальные клавиши из коллекции'), keys));
     fields.push(progress);
-    openDialog(previous ? 'Вернуть коллекцию до импорта?' : 'Импортировать коллекцию?', fields, async () => {
-      if (recorder.phase !== 'idle' || streamer.phase !== 'idle' || replayBuffer.active) throw Error('Сначала завершите запись, трансляцию и буфер повтора.');
+    openDialog(previous ? kText('Вернуть коллекцию до импорта?') : kText('Импортировать коллекцию?'), fields, async () => {
+      if (recorder.phase !== 'idle' || streamer.phase !== 'idle' || replayBuffer.active) throw Error(kText('Сначала завершите запись, трансляцию и буфер повтора.'));
       const replacement = structuredClone(incoming);
       if (!keys.checked) replacement.recording.globalKeys = [];
       const entries = archive ? remapMedia(replacement, files) : [];
@@ -3789,7 +3798,7 @@ async function importCollection(file, previous = false) {
       archiving = true;
       try {
         const backup = await packCollection(structuredClone(project), key => asset('get', key), text => { progress.textContent = text; }, true);
-        progress.textContent = 'Сохраняю локальную копию и новые файлы…';
+        progress.textContent = kText('Сохраняю локальную копию и новые файлы…');
         await storeImport(entries, backup);
         try {
           localStorage.setItem(storageKey, JSON.stringify(replacement));
@@ -3832,9 +3841,9 @@ async function importCollection(file, previous = false) {
       updateRecordControls();
       updateStreamControls();
       showLoad();
-    }, 'Импортировать');
+    }, kText('Импортировать'));
   } catch (error) {
-    message(`Коллекция не загружена. ${error.message}`, true);
+    message(kFmt`Коллекция не загружена. ${error.message}`, true);
   } finally { archiving = false; }
 }
 
@@ -3880,13 +3889,13 @@ async function editTwitchBroadcast() {
       onEdit() { closeDialog(); void editTwitchBroadcast(); },
     });
     link.panel.classList.add('twitch-link-dialog');
-    openDialog('Привязать учётную запись Twitch', [
-      element('p', 'settings-note', 'Для изменения данных эфира подтвердите доступ к каналу через Twitch. Ключ для отправки видео можно оставить прежним.'),
+    openDialog(kText('Привязать учётную запись Twitch'), [
+      element('p', 'settings-note', kText('Для изменения данных эфира подтвердите доступ к каналу через Twitch. Ключ для отправки видео можно оставить прежним.')),
       link.panel,
     ], () => {
       project.streaming.profiles.twitch.clientId = profile.clientId;
       save();
-    }, 'Готово');
+    }, kText('Готово'));
     link.show(true);
     return;
   }
@@ -3895,15 +3904,15 @@ async function editTwitchBroadcast() {
     return;
   }
   if (broadcastDock.dirty()) {
-    openDialog('Данные эфира', [element('p','','В панели «Данные эфира» остались изменения. Сохраните их или обновите панель перед редактированием в настройках.')], () => {});
+    openDialog(kText('Данные эфира'), [element('p','',kText('В панели «Данные эфира» остались изменения. Сохраните их или обновите панель перед редактированием в настройках.'))], () => {});
     return;
   }
   const { form, save: apply } = twitchBroadcastForm({ node: element, field, button });
-  openDialog('Данные эфира · @' + state.login, [form], async () => {
+  openDialog(kText('Данные эфира · @') + state.login, [form], async () => {
     await apply();
     broadcastDock.refresh();
-    message('Данные эфира сохранены в Twitch.');
-  }, 'Сохранить в Twitch');
+    message(kText('Данные эфира сохранены в Twitch.'));
+  }, kText('Сохранить в Twitch'));
 }
 
 function editChatConnection() {
@@ -3912,48 +3921,48 @@ function editChatConnection() {
   const profile = profiles[provider];
   const selected = chatPlatform(provider, streamEndpoint(profile));
   const current = readChatSettings(selected, profile.chat);
-  const placeholder = { twitch: '@канал', kick: 'kick.com/канал или логин',
-    youtube: '@канал или ссылка на эфир' }[selected] ?? 'https://…';
+  const placeholder = { twitch: kText('@канал'), kick: kText('kick.com/канал или логин'),
+    youtube: kText('@канал или ссылка на эфир') }[selected] ?? 'https://…';
   const target = input('text', current.target);
   target.placeholder = placeholder;
   target.maxLength = 2000;
   target.spellcheck = false;
   const auto = input('checkbox', current.auto);
-  const view = options({ native: 'Чат «Кадра» через аккаунт', platform: 'Страница Twitch' }, current.view);
+  const view = options({ native: kText('Чат «Кадра» через аккаунт'), platform: kText('Страница Twitch') }, current.view);
   const label = streamPlatforms[selected].label;
-  const hint = selected === 'twitch' ? 'С привязанным аккаунтом канал определяется автоматически. При входе по ключу укажите канал один раз.'
-    : selected === 'youtube' ? 'Ссылка на конкретный эфир открывает его чат. Сохранённый @канал позволяет искать текущий публичный эфир.'
-      : selected === 'kick' ? 'Укажите логин канала или ссылку на его страницу.'
-        : 'Укажите HTTPS-ссылку на чат или адрес локальной панели чата.';
-  openDialog(`Чат · ${label}`, [field(selected === 'custom' || selected === 'rutube' ? 'Адрес чата' : 'Канал или ссылка', target),
-    ...(selected === 'twitch' ? [field('Режим панели', view)] : []),
-    field('Открывать автоматически', auto), element('p', 'settings-note', hint)], () => {
-    if (target.value.trim() && !chatTarget(selected, target.value)) throw Error('Проверьте канал или ссылку для выбранной площадки.');
+  const hint = selected === 'twitch' ? kText('С привязанным аккаунтом канал определяется автоматически. При входе по ключу укажите канал один раз.')
+    : selected === 'youtube' ? kText('Ссылка на конкретный эфир открывает его чат. Сохранённый @канал позволяет искать текущий публичный эфир.')
+      : selected === 'kick' ? kText('Укажите логин канала или ссылку на его страницу.')
+        : kText('Укажите HTTPS-ссылку на чат или адрес локальной панели чата.');
+  openDialog(kFmt`Чат · ${label}`, [field(selected === 'custom' || selected === 'rutube' ? kText('Адрес чата') : kText('Канал или ссылка'), target),
+    ...(selected === 'twitch' ? [field(kText('Режим панели'), view)] : []),
+    field(kText('Открывать автоматически'), auto), element('p', 'settings-note', hint)], () => {
+    if (target.value.trim() && !chatTarget(selected, target.value)) throw Error(kText('Проверьте канал или ссылку для выбранной площадки.'));
     profile.chat = readChatSettings(selected, { target: target.value, auto: auto.checked, view: view.value });
     save();
     void streamChat.sync({ manual: true });
-  }, 'Сохранить');
+  }, kText('Сохранить'));
 }
 
 function editChatAppearance(target = 'panel') {
   if ($('dialog').open) return;
   const { editor, read, library } = chatAppearanceEditor(loadAppearance(), target === 'overlay' ? 'overlay' : 'panel');
-  openDialog('Оформление чата', [editor], () => {
+  openDialog(kText('Оформление чата'), [editor], () => {
     const style = read();
     saveAppearance(style, library());
     streamChat.applyAppearance(style);
-  }, 'Применить', true);
+  }, kText('Применить'), true);
 }
 
-setInterval(() => pruneVideoFilters(),3000);
-window.addEventListener('kadr:filter-error',e=>message('Фильтр OBS · ' + e.detail,true));
+setInterval(() => { pruneVideoFilters(); pruneKeys(); },3000);
+window.addEventListener('kadr:filter-error',e=>message(kText('Фильтр OBS · ') + e.detail,true));
 if (!window.kadrDesktop?.obsModules) document.querySelector('[data-menu=plugins]').hidden = true;
 const actions = {
-  'obs-manager': () => openDialog('Плагины OBS',[pluginManager()],()=>{},'Готово',true),
+  'obs-manager': () => openDialog(kText('Плагины OBS'),[pluginManager()],()=>{},kText('Готово'),true),
   'obs-add': () => editSource(undefined,false,'obs-plugin'),
   'obs-filters': () => {
     const source = allSources().find(s => s.id === currentSource()?.id);
-    if (!source) return message('Сначала выберите источник на холсте или в списке.');
+    if (!source) return message(kText('Сначала выберите источник на холсте или в списке.'));
     if (audioOnly(source)) audioFiltersDialog(source);
     else videoFiltersDialog(source);
   },
@@ -3992,11 +4001,11 @@ const actions = {
       draw(context, scene, mainCanvas(scene).background);
       paintCanvasDrawings(context, [scene], mainCanvas(scene).recordDrawings);
     });
-    openDialog('Переходы между сценами', [editor.element], () => {
+    openDialog(kText('Переходы между сценами'), [editor.element], () => {
       Object.assign(project.settings, editor.read());
       save();
       refresh();
-    }, 'Применить', true);
+    }, kText('Применить'), true);
   },
   record: () => outputButton('record', record, recorder), stream: () => outputButton('live', stream, streamer),
   'stream-settings': () => settings('stream'), pause: () => recorder.togglePause(), studio: toggleStudio, settings: () => settings(),
@@ -4026,7 +4035,7 @@ const actions = {
   'undo-import': async () => importCollection(await asset('get', ['collection-before-import']), true),
   updates: () => checkUpdates?.(),
   documents: () => readDocument(),
-  about: () => openDialog(document.title, [element('p', '', 'Студия записи и трансляций для Windows.')], () => {}),
+  about: () => openDialog(document.title, [element('p', '', kText('Студия записи и трансляций для Windows.'))], () => {}),
 };
 
 $('more-preview-tools').addEventListener('click', event => {
@@ -4037,12 +4046,12 @@ $('more-preview-tools').addEventListener('click', event => {
   const source = currentSource();
   const locked = !source || source.locked || audioOnly(source);
   const entries = [
-    ['Вписать в холст', actions.fit, locked],
-    [project.settings.snapEnabled ? 'Отключить привязки' : 'Включить привязки', actions['toggle-snap']],
-    [project.settings.showOutline === false ? 'Показать рамку' : 'Скрыть рамку', actions['toggle-outline']],
+    [kText('Вписать в холст'), actions.fit, locked],
+    [project.settings.snapEnabled ? kText('Отключить привязки') : kText('Включить привязки'), actions['toggle-snap']],
+    [project.settings.showOutline === false ? kText('Показать рамку') : kText('Скрыть рамку'), actions['toggle-outline']],
   ];
   if (!$('source-actions').querySelector('[data-action=transform]').getClientRects().length) {
-    entries.unshift(['Трансформация…', actions.transform, locked]);
+    entries.unshift([kText('Трансформация…'), actions.transform, locked]);
   }
   delete popup.dataset.menu;
   openPopup(entries, anchor);
@@ -4072,7 +4081,7 @@ async function syncKeys(force = false) {
     if (activeBindings !== signature) return;
     registered.clear();
     for (const { id } of entries) if (!conflicts.includes(id)) registered.add(id);
-    if (conflicts.length) message('Сочетания заняты в Windows и работают только в окне КАДР · ' +
+    if (conflicts.length) message(kText('Сочетания заняты в Windows и работают только в окне КАДР · ') +
       conflicts.map(id => project.recording.hotkeys[id]).join(', '), true);
   } catch (error) { registered.clear(); activeBindings = ''; message(error.message, true); }
 }
@@ -4086,33 +4095,33 @@ window.kadrDesktop?.onShortcut((id, key) => {
 
 function hotkeyActions() {
   const file = [
-    ['record:start', 'Начать запись', () => recorder.phase === 'idle' && record()],
-    ['record:stop', 'Остановить запись', () => recorder.stop()],
-    ['record:pause', 'Пауза / продолжить запись', () => recorder.togglePause()],
-    ['stream:start', 'Начать трансляцию', () => streamer.phase === 'idle' && stream()],
-    ['stream:stop', 'Завершить трансляцию', () => streamer.stop()],
-    ['view:studio', 'Режим студии', toggleStudio],
-    ['view:transition', 'Переход из предпросмотра в программу', () => {
+    ['record:start', kText('Начать запись'), () => recorder.phase === 'idle' && record()],
+    ['record:stop', kText('Остановить запись'), () => recorder.stop()],
+    ['record:pause', kText('Пауза / продолжить запись'), () => recorder.togglePause()],
+    ['stream:start', kText('Начать трансляцию'), () => streamer.phase === 'idle' && stream()],
+    ['stream:stop', kText('Завершить трансляцию'), () => streamer.stop()],
+    ['view:studio', kText('Режим студии'), toggleStudio],
+    ['view:transition', kText('Переход из предпросмотра в программу'), () => {
       if (studio && !drag && !activeCanvas() && !$('transition-now').disabled) actions.transition();
     }],
-    ['view:load', 'Показать или скрыть нагрузку', toggleLoad],
-    ['replay:save', 'Сохранить повтор', saveReplay],
-  ].map(([id, label, run]) => ({ id, label, run, group: 'Общие' }));
-  const sceneActions = project.scenes.map(scene => ({ id: `scene:${scene.id}`, label: `Перейти к сцене «${scene.name}»`, group: 'Переключение сцен', run: () => selectScene(scene) }));
+    ['view:load', kText('Показать или скрыть нагрузку'), toggleLoad],
+    ['replay:save', kText('Сохранить повтор'), saveReplay],
+  ].map(([id, label, run]) => ({ id, label, run, group: kText('Общие') }));
+  const sceneActions = project.scenes.map(scene => ({ id: `scene:${scene.id}`, label: kFmt`Перейти к сцене «${scene.name}»`, group: kText('Переключение сцен'), run: () => selectScene(scene) }));
   const pluginActions = allSources().flatMap(source => (media.resources.get(source.id)?.obsHotkeys ?? []).map(key => ({
-    id: `plugin:${source.id}:${key.name}`, label: key.label, group: `Плагин · ${source.name}`,
+    id: `plugin:${source.id}:${key.name}`, label: key.label, group: kFmt`Плагин · ${source.name}`,
     run: () => media.resources.get(source.id)?.obsInput({ kind: 'hotkey', name: key.name }),
   })));
   const stages = project.scenes.flatMap(scene => scene.stages.map(stage => ({
-    id: 'stage:' + scene.id + ':' + stage.id, group: 'Этапы · ' + scene.name, label: stage.name,
+    id: 'stage:' + scene.id + ':' + stage.id, group: kText('Этапы · ') + scene.name, label: stage.name,
     run: () => switchWorkspace(scene, stage, scene === selected() ? canvasId : null),
   })));
   const audio = [...project.recording.defaultAudio, ...allSources().filter(canCarryAudio)].map(source => ({
-    id: 'mute:' + source.id, group: 'Микшер', label: 'Вкл. / выкл. · ' + source.name, run: () => toggleMute(source),
+    id: 'mute:' + source.id, group: kText('Микшер'), label: kText('Вкл. / выкл. · ') + source.name, run: () => toggleMute(source),
   }));
   return [...file, ...audio, ...sceneActions, ...stages, ...pluginActions, ...project.scenes.flatMap(scene => scene.sources.map(source => ({
-    id: `source:${source.id}`, group: `Источники · ${scene.name}`, label: `Показать / скрыть «${source.name}»`, run() {
-      const finish = scene === selected() ? startEdit('Видимость слоя', false, null) : save;
+    id: `source:${source.id}`, group: kFmt`Источники · ${scene.name}`, label: kFmt`Показать / скрыть «${source.name}»`, run() {
+      const finish = scene === selected() ? startEdit(kText('Видимость слоя'), false, null) : save;
       source.visible = !source.visible;
       finish();
       refresh();
@@ -4120,22 +4129,22 @@ function hotkeyActions() {
   })))];
 }
 const menus = {
-  plugins: [['Менеджер плагинов…','obs-manager'],['Добавить источник OBS…','obs-add'],['Фильтры выбранного источника…','obs-filters']],
-  file: [['Настройки', 'settings'], ['Настройки трансляции', 'stream-settings'], ['Данные эфира Twitch…', 'twitch-broadcast'],
-    ['Параллельная запись', 'parallel-settings'], ['Буфер повтора…', 'replay-toggle'], ['Сохранить повтор', 'replay-save'],
-    ['Внешнее управление…', 'remote-control'], ['Последняя запись', 'recording-result'],
-    ['История записей…', 'history'], ['Восстановить записи…', 'recording-recover']],
-  edit: [['Отменить', 'layer-undo'], ['Повторить', 'layer-redo'], null,
-    ['Копировать', 'layer-copy'], ['Вставить', 'layer-paste'], ['Дублировать', 'layer-duplicate'], null,
-    ['Выделить всё', 'layer-all'], ['Сгруппировать…', 'layer-group'], ['Разгруппировать', 'layer-ungroup'], null,
-    ['Свойства источника', 'properties'], ['Редактировать трансформацию', 'transform'], ['Вписать в холст', 'fit'], ['Маршруты звука', 'audio-routing'], ['Расширенные свойства аудио', 'audio-properties']],
-  view: [['Данные эфира Twitch','broadcast-panel'], ['Чат эфира', 'twitch-chat'], ['Оформление чата…', 'chat-appearance'], null,
-    ['Режим студии', 'studio'], ['Рамка источника', 'toggle-outline'], ['Нагрузка CPU и GPU', 'toggle-load'], null,
-    ['Проектор программы', 'projector'], ['Виртуальная камера', 'virtual-camera'], null,
-    ['Блокировка панелей', 'lock-docks'], ['Сбросить расположение панелей', 'reset-docks']],
-  collection: [['Сохранить архив с медиа…', 'archive'], ['Экспортировать коллекцию в JSON', 'export'],
-    ['Импортировать коллекцию…', 'import'], ['До последнего импорта…', 'undo-import']],
-  help: [...(window.kadrDesktop?.updates ? [['Проверить обновления…', 'updates']] : []), ['Документы и конфиденциальность…','documents'], ['О программе', 'about']],
+  plugins: [[kText('Менеджер плагинов…'),'obs-manager'],[kText('Добавить источник OBS…'),'obs-add'],[kText('Фильтры выбранного источника…'),'obs-filters']],
+  file: [[kText('Настройки'), 'settings'], [kText('Настройки трансляции'), 'stream-settings'], [kText('Данные эфира Twitch…'), 'twitch-broadcast'],
+    [kText('Параллельная запись'), 'parallel-settings'], [kText('Буфер повтора…'), 'replay-toggle'], [kText('Сохранить повтор'), 'replay-save'],
+    [kText('Внешнее управление…'), 'remote-control'], [kText('Последняя запись'), 'recording-result'],
+    [kText('История записей…'), 'history'], [kText('Восстановить записи…'), 'recording-recover']],
+  edit: [[kText('Отменить'), 'layer-undo'], [kText('Повторить'), 'layer-redo'], null,
+    [kText('Копировать'), 'layer-copy'], [kText('Вставить'), 'layer-paste'], [kText('Дублировать'), 'layer-duplicate'], null,
+    [kText('Выделить всё'), 'layer-all'], [kText('Сгруппировать…'), 'layer-group'], [kText('Разгруппировать'), 'layer-ungroup'], null,
+    [kText('Свойства источника'), 'properties'], [kText('Редактировать трансформацию'), 'transform'], [kText('Вписать в холст'), 'fit'], [kText('Маршруты звука'), 'audio-routing'], [kText('Расширенные свойства аудио'), 'audio-properties']],
+  view: [[kText('Данные эфира Twitch'),'broadcast-panel'], [kText('Чат эфира'), 'twitch-chat'], [kText('Оформление чата…'), 'chat-appearance'], null,
+    [kText('Режим студии'), 'studio'], [kText('Рамка источника'), 'toggle-outline'], [kText('Нагрузка CPU и GPU'), 'toggle-load'], null,
+    [kText('Проектор программы'), 'projector'], [kText('Виртуальная камера'), 'virtual-camera'], null,
+    [kText('Блокировка панелей'), 'lock-docks'], [kText('Сбросить расположение панелей'), 'reset-docks']],
+  collection: [[kText('Сохранить архив с медиа…'), 'archive'], [kText('Экспортировать коллекцию в JSON'), 'export'],
+    [kText('Импортировать коллекцию…'), 'import'], [kText('До последнего импорта…'), 'undo-import']],
+  help: [...(window.kadrDesktop?.updates ? [[kText('Проверить обновления…'), 'updates']] : []), [kText('Документы и конфиденциальность…'),'documents'], [kText('О программе'), 'about']],
 };
 
 const viewState = {
@@ -4153,7 +4162,7 @@ function announceView(action) {
   updateViewMenu();
   const title = menus.view.find(item => item?.[1] === action)[0];
   const feedback = $('view-feedback');
-  feedback.textContent = title + (viewState[action]() ? ' · Вкл' : ' · Выкл');
+  feedback.textContent = title + (viewState[action]() ? kText(' · Вкл') : kText(' · Выкл'));
   clearTimeout(feedbackTimer);
   feedbackTimer = setTimeout(() => { feedback.textContent = ''; }, 1800);
 }
@@ -4164,7 +4173,7 @@ function updateViewMenu() {
   for (const entry of popup.querySelectorAll('[data-switch]')) {
     const active = Boolean(viewState[entry.dataset.switch]());
     entry.setAttribute('aria-checked', active);
-    entry.lastElementChild.textContent = active ? 'Вкл' : 'Выкл';
+    entry.lastElementChild.textContent = active ? kText('Вкл') : kText('Выкл');
   }
 }
 
@@ -4220,14 +4229,14 @@ function sceneMenu(scene, anchor, point) {
   const idle = recorder.phase === 'idle';
   delete $('popup').dataset.menu;
   openPopup([
-    ['Открыть сцену', () => selectScene(scene), (scene === selected() && !activeCanvas()) || recorder.switching ||
+    [kText('Открыть сцену'), () => selectScene(scene), (scene === selected() && !activeCanvas()) || recorder.switching ||
       ['starting', 'saving'].includes(recorder.phase)],
-    ['Переименовать сцену…', () => renameScene(scene), !idle],
-    ['Дублировать сцену…', () => duplicateItem(scene), !idle || project.scenes.length >= 100],
-    ['Переместить вверх', () => move(project.scenes, scene, -1), !idle || index === 0],
-    ['Переместить вниз', () => move(project.scenes, scene, 1), !idle || index === project.scenes.length - 1],
+    [kText('Переименовать сцену…'), () => renameScene(scene), !idle],
+    [kText('Дублировать сцену…'), () => duplicateItem(scene), !idle || project.scenes.length >= 100],
+    [kText('Переместить вверх'), () => move(project.scenes, scene, -1), !idle || index === 0],
+    [kText('Переместить вниз'), () => move(project.scenes, scene, 1), !idle || index === project.scenes.length - 1],
     null,
-    ['Удалить сцену…', () => deleteScene(scene), !idle || project.scenes.length <= 1, '', 'danger'],
+    [kText('Удалить сцену…'), () => deleteScene(scene), !idle || project.scenes.length <= 1, '', 'danger'],
   ], anchor, point);
 }
 
@@ -4303,31 +4312,31 @@ function sourceMenu(anchor, point) {
     const visible = layers.some(s => s.visible);
     const locked = layers.every(s => s.locked);
     return openPopup([
-      ['Сгруппировать…', () => groupLayers(), false, '', '', 'Ctrl+G'],
-      ['Разгруппировать', ungroupLayers, !layers.some(s => s.groupId), '', '', 'Ctrl+Shift+G'],
-      [visible ? 'Скрыть выбранные' : 'Показать выбранные', () => changeLayers('Видимость слоёв', () => layers.forEach(s => { s.visible = !visible; }))],
-      [locked ? 'Разблокировать выбранные' : 'Заблокировать выбранные', () => changeLayers('Блокировка слоёв', () => layers.forEach(s => { s.locked = !locked; }))],
-      ['Удалить выбранные…', deleteSource, false, '', 'danger', 'Delete'],
+      [kText('Сгруппировать…'), () => groupLayers(), false, '', '', 'Ctrl+G'],
+      [kText('Разгруппировать'), ungroupLayers, !layers.some(s => s.groupId), '', '', 'Ctrl+Shift+G'],
+      [visible ? kText('Скрыть выбранные') : kText('Показать выбранные'), () => changeLayers(kText('Видимость слоёв'), () => layers.forEach(s => { s.visible = !visible; }))],
+      [locked ? kText('Разблокировать выбранные') : kText('Заблокировать выбранные'), () => changeLayers(kText('Блокировка слоёв'), () => layers.forEach(s => { s.locked = !locked; }))],
+      [kText('Удалить выбранные…'), deleteSource, false, '', 'danger', 'Delete'],
     ], anchor, point);
   }
   const cannotTransform = source.locked || audioOnly(source);
   const entries = [
-    ['Свойства источника…', () => editCanvasSource(source)],
-    ['Редактировать трансформацию…', () => transformDialog(source), cannotTransform],
+    [kText('Свойства источника…'), () => editCanvasSource(source)],
+    [kText('Редактировать трансформацию…'), () => transformDialog(source), cannotTransform],
     ...alignmentOptions.slice(0, 3).map(([option, label]) => [label, () => alignSource(source, option), cannotTransform]),
-    ['Вписать в холст', fitSource, cannotTransform],
-    ['Сбросить трансформацию', () => {
-      changeLayers('Сброс трансформации', () => Object.assign(source, transformProperties()));
+    [kText('Вписать в холст'), fitSource, cannotTransform],
+    [kText('Сбросить трансформацию'), () => {
+      changeLayers(kText('Сброс трансформации'), () => Object.assign(source, transformProperties()));
     }, cannotTransform],
   ];
   const canvas = activeCanvas();
   const original = canvas ? sourceScene(canvas)?.sources.find(entry => entry.id === source.id) : source;
-  if (original?.type === 'obs-plugin') entries.splice(1, 0, ['Взаимодействовать…', () => interactWithObsSource(original)]);
-  if (original && !audioOnly(original)) entries.push(['Фильтры изображения…', () => videoFiltersDialog(original)]);
-  if (original?.type === 'chat') entries.push(['Оформление чата…', () => editChatAppearance('overlay')]);
-  if (original && canCarryAudio(original)) entries.push(['Свойства звука…', () => audioPropertiesDialog(original)]);
-  if (source.groupId) entries.push(['Разгруппировать', ungroupLayers]);
-  entries.push(['Удалить источник…', deleteSource, Boolean(canvas) && recorder.phase !== 'idle', '', 'danger', 'Delete']);
+  if (original?.type === 'obs-plugin') entries.splice(1, 0, [kText('Взаимодействовать…'), () => interactWithObsSource(original)]);
+  if (original && !audioOnly(original)) entries.push([kText('Фильтры изображения…'), () => videoFiltersDialog(original)]);
+  if (original?.type === 'chat') entries.push([kText('Оформление чата…'), () => editChatAppearance('overlay')]);
+  if (original && canCarryAudio(original)) entries.push([kText('Свойства звука…'), () => audioPropertiesDialog(original)]);
+  if (source.groupId) entries.push([kText('Разгруппировать'), ungroupLayers]);
+  entries.push([kText('Удалить источник…'), deleteSource, Boolean(canvas) && recorder.phase !== 'idle', '', 'danger', 'Delete']);
   openPopup(entries, anchor, point);
 }
 
@@ -4335,29 +4344,29 @@ function audioMenu(source, anchor, point) {
   delete $('popup').dataset.menu;
   openPopup([
     ...((source.global || source.type === 'application') && !startupDevices && !source.muted && !deviceRequests.size ? [
-      [monitoring.has(source.id) ? 'Завершить проверку звука' : 'Проверить звук', () => {
+      [monitoring.has(source.id) ? kText('Завершить проверку звука') : kText('Проверить звук'), () => {
         if (monitoring.has(source.id)) monitoring.delete(source.id);
         else monitoring.add(source.id);
         syncDevices();
         refreshMixer();
       }],
     ] : []),
-    [source.muted ? 'Включить звук' : 'Отключить звук', () => toggleMute(source), false, '', source.muted ? 'audio' : 'danger'],
-    [source.mono ? 'Вернуть стерео' : 'Свести в моно', () => {
+    [source.muted ? kText('Включить звук') : kText('Отключить звук'), () => toggleMute(source), false, '', source.muted ? 'audio' : 'danger'],
+    [source.mono ? kText('Вернуть стерео') : kText('Свести в моно'), () => {
       source.mono = !source.mono;
       updateProgramAudio();
       save();
       refreshMixer();
     }],
-    ['Сбросить громкость до 0 дБ', () => { source.volume = 1; updateProgramAudio(); save(); refreshMixer(); }, source.volume === 1],
+    [kText('Сбросить громкость до 0 дБ'), () => { source.volume = 1; updateProgramAudio(); save(); refreshMixer(); }, source.volume === 1],
     null,
-    ['Свойства звука…', () => audioPropertiesDialog(source), false, '', 'audio'],
-    ['Аудиофильтры…', () => audioFiltersDialog(source), false, '', 'audio'],
-    ['Расширенные свойства аудио…', () => audioPropertiesDialog()],
-    ['Маршруты звука…', audioRoutingDialog],
-    [source.global ? 'Глобальные аудиоустройства…' : 'Свойства источника…', () => source.global ? settings('audio') : editSource(source)],
+    [kText('Свойства звука…'), () => audioPropertiesDialog(source), false, '', 'audio'],
+    [kText('Аудиофильтры…'), () => audioFiltersDialog(source), false, '', 'audio'],
+    [kText('Расширенные свойства аудио…'), () => audioPropertiesDialog()],
+    [kText('Маршруты звука…'), audioRoutingDialog],
+    [source.global ? kText('Глобальные аудиоустройства…') : kText('Свойства источника…'), () => source.global ? settings('audio') : editSource(source)],
     null,
-    ['Назначить дорожки записи…', () => settings('parallel'), false, '', 'output'],
+    [kText('Назначить дорожки записи…'), () => settings('parallel'), false, '', 'output'],
   ], anchor, point);
 }
 
@@ -4483,12 +4492,12 @@ refresh();
 updateRecordControls();
 setInterval(pollLoad, 3000);
 pollLoad();
-message(loadError ? `Локальная коллекция не загрузилась. ${loadError}` : '', Boolean(loadError));
+message(loadError ? kFmt`Локальная коллекция не загрузилась. ${loadError}` : '', Boolean(loadError));
 releaseExpiredAssets();
 restoreSources();
 void syncKeys(true);
 if (!audioDevices) setupAudio();
-else void recoveryDialog(true).catch(error => message('Проверка незавершённых записей · ' + error.message, true));
+else void recoveryDialog(true).catch(error => message(kText('Проверка незавершённых записей · ') + error.message, true));
 void streamChat.sync();
 void broadcastDock.sync();
 window.addEventListener('kadr:stream-link-changed', () => void broadcastDock.sync());

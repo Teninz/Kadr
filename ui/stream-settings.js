@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { recordingApi } from './recording.js';
 import { chatPlatform } from './chat-routing.js';
 import { twitchSettings } from './twitch-settings.js';
@@ -26,23 +27,23 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
   });
   display.id = 'stream-platform';
   const serverList = platform.servers.map(([label, address]) => [address, label]);
-  if (platform.manual) serverList.push(['manual', 'Адрес из кабинета']);
+  if (platform.manual) serverList.push(['manual', kText('Адрес из кабинета')]);
   const server = choose(serverList, profile.server, value => { profile.server = value; clearScan(); updateServer(); });
   server.id = 'stream-server';
   const custom = control('text', profile.address, value => { profile.address = value.trim(); clearScan(); updateTestActions(); chatFields(); });
   custom.id = 'stream-address';
-  custom.placeholder = 'rtmps://сервер:443/app';
+  custom.placeholder = kText('rtmps://сервер:443/app');
   custom.maxLength = 500;
   custom.spellcheck = false;
   custom.addEventListener('change', () => { void loadKey(); });
-  const customField = field('Адрес сервера', custom);
+  const customField = field(kText('Адрес сервера'), custom);
   const key = control('password', '', () => {});
   key.id = 'stream-key';
   key.autocomplete = 'off';
   key.spellcheck = false;
   key.maxLength = 512;
   const keyActions = node('div', 'stream-key-actions');
-  const manualKey = columns(field('Ключ трансляции', key), keyActions);
+  const manualKey = columns(field(kText('Ключ трансляции'), key), keyActions);
   const twitch = provider === 'twitch' ? twitchSettings(profile, { node, field, control, button, note,
     onEdit: editBroadcast, onLinked: () => {
       if (!key.value && !keySaved) {
@@ -57,16 +58,16 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     const check = ++revision;
     const address = streamEndpoint(profile);
     if (!streamAddress(address)) {
-      line.textContent = 'Введите адрес сервера из кабинета площадки.';
+      line.textContent = kText('Введите адрес сервера из кабинета площадки.');
       return;
     }
     try {
       const status = await recordingApi('live/credentials', { json: { ...payload(), ...change } });
       if (check !== revision) return;
       keySaved = status.saved;
-      key.placeholder = status.saved ? 'Ключ сохранён' : 'Ключ из кабинета площадки';
-      line.textContent = status.saved ? status.stored ? 'Ключ сохранён в защищённом хранилище Windows.' : 'Ключ действует до закрытия программы.'
-        : 'Ключ потребуется перед первым эфиром на этом сервере.';
+      key.placeholder = status.saved ? kText('Ключ сохранён') : kText('Ключ из кабинета площадки');
+      line.textContent = status.saved ? status.stored ? kText('Ключ сохранён в защищённом хранилище Windows.') : kText('Ключ действует до закрытия программы.')
+        : kText('Ключ потребуется перед первым эфиром на этом сервере.');
       if (Object.hasOwn(change, 'key')) {
         key.value = '';
         window.dispatchEvent(new Event('kadr:stream-link-changed'));
@@ -99,7 +100,7 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     warning.hidden = !warning.textContent;
     const total = (profile.bitrate + profile.audioRate) / 1000;
     bandwidth.hidden = !profile.upload || total <= profile.upload * .8;
-    bandwidth.textContent = `Поток требует около ${total.toFixed(1)} Мбит/с. Оставьте запас исходящего канала для колебаний скорости.`;
+    bandwidth.textContent = kFmt`Поток требует около ${total.toFixed(1)} Мбит/с. Оставьте запас исходящего канала для колебаний скорости.`;
   }
 
   const numeric = (value, min, max, step, update) => {
@@ -112,16 +113,16 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
   const size = choose(format.map(([w, h]) => [`${w}x${h}`, `${w} × ${h}`]), `${profile.width}x${profile.height}`, value => {
     [profile.width, profile.height] = value.split('x').map(Number);
   });
-  const keyframe = choose([1, 2, 3, 4].map(value => [value, `${value} с`]), profile.keyframe, value => { profile.keyframe = Number(value); });
+  const keyframe = choose([1, 2, 3, 4].map(value => [value, kFmt`${value} с`]), profile.keyframe, value => { profile.keyframe = Number(value); });
   keyframe.disabled = ['twitch', 'kick'].includes(provider);
   function validBitrate(settings) {
     return Number.isInteger(settings.bitrate) && settings.bitrate >= 500 && settings.bitrate <= platform.cap;
   }
   const details = settings => `${settings.width} × ${settings.height} · ${settings.fps} FPS`;
-  const target = settings => `${settings.bitrate.toLocaleString('ru-RU')} кбит/с видео · AAC ${settings.audioRate} кбит/с`;
-  const testLocal = button('Тест кодирования', () => runTest('local'));
+  const target = settings => kFmt`${settings.bitrate.toLocaleString(globalThis.document?.documentElement?.lang || 'ru-RU')} кбит/с видео · AAC ${settings.audioRate} кбит/с`;
+  const testLocal = button(kText('Тест кодирования'), () => runTest('local'));
   testLocal.id = 'stream-test-local';
-  const testNetwork = button(provider === 'twitch' ? 'Тест отправки Twitch' : 'Тест отправки RTMP', () => runTest('network'));
+  const testNetwork = button(provider === 'twitch' ? kText('Тест отправки Twitch') : kText('Тест отправки RTMP'), () => runTest('network'));
   testNetwork.id = 'stream-test-network';
   const testHint = note('');
 
@@ -129,9 +130,9 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     const network = canTestStreamNetwork(provider, profile);
     testNetwork.hidden = !network;
     testHint.textContent = provider === 'twitch'
-      ? 'Тест отправки передаёт в Twitch Inspector синтетическое видео и звук. Нужен сохранённый ключ или привязанный аккаунт.'
-      : network ? 'Тест отправки передаёт синтетический поток на указанный локальный сервер.'
-        : 'Тест кодирования измеряет битрейт и скорость обработки на этом компьютере.';
+      ? kText('Тест отправки передаёт в Twitch Inspector синтетическое видео и звук. Нужен сохранённый ключ или привязанный аккаунт.')
+      : network ? kText('Тест отправки передаёт синтетический поток на указанный локальный сервер.')
+        : kText('Тест кодирования измеряет битрейт и скорость обработки на этом компьютере.');
     testLocal.disabled = testNetwork.disabled = Boolean(state.pending);
     scan.disabled = Boolean(state.pending);
   }
@@ -140,14 +141,14 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     testReport.hidden = !state.test && state.pending !== 'test';
     if (state.pending === 'test') {
       delete testReport.dataset.status;
-      testReport.replaceChildren(node('progress'), note('Измеряю битрейт на 10 секундах тестового видео и звука…'));
+      testReport.replaceChildren(node('progress'), note(kText('Измеряю битрейт на 10 секундах тестового видео и звука…')));
       return;
     }
     if (!state.test) return;
     const { result, settings, mode, error, label } = state.test;
     testReport.dataset.status = error ? 'error' : 'ready';
-    const heading = label ?? (mode === 'network' ? 'Тест отправки' : 'Тест кодирования');
-    testReport.replaceChildren(node('strong', '', heading), note(`${details(settings)} · Цель — ${target(settings)}`));
+    const heading = label ?? (mode === 'network' ? kText('Тест отправки') : kText('Тест кодирования'));
+    testReport.replaceChildren(node('strong', '', heading), note(kFmt`${details(settings)} · Цель — ${target(settings)}`));
     if (error) { testReport.append(note(error)); return; }
     const metrics = node('div', 'stream-test-metrics');
     const measure = (name, value) => {
@@ -155,17 +156,17 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
       item.append(node('span', '', name), node('strong', '', value));
       return item;
     };
-    const kbps = value => `${value.toLocaleString('ru-RU')} кбит/с`;
-    metrics.append(measure('Измеренный битрейт потока', kbps(result.kbps)));
-    if (result.sentKbps !== null) metrics.append(measure('Средняя скорость отправки', kbps(result.sentKbps)));
-    if (result.speed !== null) metrics.append(measure('Относительно реального времени', `×${result.speed.toLocaleString('ru-RU')}`));
-    testReport.append(metrics, note(`${streamEncoders[result.encoder]} · ${result.seconds} с · Видео, звук и контейнер FLV`));
+    const kbps = value => kFmt`${value.toLocaleString(globalThis.document?.documentElement?.lang || 'ru-RU')} кбит/с`;
+    metrics.append(measure(kText('Измеренный битрейт потока'), kbps(result.kbps)));
+    if (result.sentKbps !== null) metrics.append(measure(kText('Средняя скорость отправки'), kbps(result.sentKbps)));
+    if (result.speed !== null) metrics.append(measure(kText('Относительно реального времени'), `×${result.speed.toLocaleString(globalThis.document?.documentElement?.lang || 'ru-RU')}`));
+    testReport.append(metrics, note(kFmt`${streamEncoders[result.encoder]} · ${result.seconds} с · Видео, звук и контейнер FLV`));
     if (provider === 'twitch' && mode === 'network') {
-      const inspector = button('Открыть Twitch Inspector', async () => {
+      const inspector = button(kText('Открыть Twitch Inspector'), async () => {
         try {
           if (window.kadrDesktop) await window.kadrDesktop.openTwitchPage('inspector');
           else window.open('https://inspector.twitch.tv/', '_blank', 'noopener,noreferrer');
-        } catch { testReport.append(note('Не удалось открыть браузер.')); }
+        } catch { testReport.append(note(kText('Не удалось открыть браузер.'))); }
       });
       inspector.classList.add('stream-inspector');
       testReport.append(inspector);
@@ -176,7 +177,7 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     if (state.pending) return;
     const selected = { ...settings };
     if (!validBitrate(selected)) {
-      state.test = { settings: selected, error: `Введите битрейт видео от 500 до ${platform.cap} кбит/с.`, mode, label };
+      state.test = { settings: selected, error: kFmt`Введите битрейт видео от 500 до ${platform.cap} кбит/с.`, mode, label };
       showTest();
       testReport.scrollIntoView({ block: 'nearest' });
       return;
@@ -197,10 +198,10 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     }
   }
 
-  const scan = button('Сканировать систему и серверы', async () => {
+  const scan = button(kText('Сканировать систему и серверы'), async () => {
     if (profile.server === 'manual' && profile.address && !streamAddress(profile.address)) {
       report.hidden = false;
-      report.textContent = 'Исправьте адрес RTMP или RTMPS.';
+      report.textContent = kText('Исправьте адрес RTMP или RTMPS.');
       return;
     }
     if (state.pending) return;
@@ -208,12 +209,12 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     clearScan();
     updateTestActions();
     report.hidden = false;
-    report.textContent = 'Проверяю кодировщики и доступность серверов…';
+    report.textContent = kText('Проверяю кодировщики и доступность серверов…');
     try {
       const checked = JSON.stringify(profile);
       const result = await recordingApi('live/scan', { json: payload() });
       if (checked !== JSON.stringify(profile)) {
-        state.scanError = 'Параметры изменились во время проверки. Запустите сканирование снова.';
+        state.scanError = kText('Параметры изменились во время проверки. Запустите сканирование снова.');
         return;
       }
       state.scan = result;
@@ -237,51 +238,51 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
           const recommended = route.address === result.best?.address;
           const status = node('span', recommended ? 'recommended' : '', route.latency === null
             ? `${protocol} · ${route.error}`
-            : `${protocol} · ${route.latency} мс · ${route.count}/3 ответов`);
-          status.title = [new URL(route.address).host, route.spread === null ? '' : `Разброс времени ответа — ${route.spread} мс`,
-            route.error, recommended ? 'Рекомендованный маршрут' : ''].filter(Boolean).join('\n');
+            : kFmt`${protocol} · ${route.latency} мс · ${route.count}/3 ответов`);
+          status.title = [new URL(route.address).host, route.spread === null ? '' : kFmt`Разброс времени ответа — ${route.spread} мс`,
+            route.error, recommended ? kText('Рекомендованный маршрут') : ''].filter(Boolean).join('\n');
           protocols.append(status);
         }
         row.append(node('strong', '', label), protocols);
         items.append(row);
       }
-      const hardware = result.encoders.filter(entry => entry.available).map(entry => `${streamEncoders[entry.id]} ${entry.fps} кадр/с`).join(' · ');
+      const hardware = result.encoders.filter(entry => entry.available).map(entry => kFmt`${streamEncoders[entry.id]} ${entry.fps} кадр/с`).join(' · ');
       const cards = node('div', 'stream-presets');
       for (const preset of result.recommendations) {
         const rec = preset.profile;
         const card = node('article', 'stream-preset');
         card.dataset.tone = preset.id;
         const actions = node('div', 'stream-actions');
-        const apply = button('Применить', () => {
+        const apply = button(kText('Применить'), () => {
           draft.profiles[provider] = { ...rec, auth: profile.auth, clientId: profile.clientId, chat: profile.chat };
           render();
         });
-        apply.setAttribute('aria-label', `Применить «${preset.label}»`);
-        const verify = button('Тест', () => runTest('local', rec, `Тест · ${preset.label}`));
-        verify.setAttribute('aria-label', `Тест кодирования «${preset.label}»`);
+        apply.setAttribute('aria-label', kFmt`Применить «${preset.label}»`);
+        const verify = button(kText('Тест'), () => runTest('local', rec, kFmt`Тест · ${preset.label}`));
+        verify.setAttribute('aria-label', kFmt`Тест кодирования «${preset.label}»`);
         apply.disabled = verify.disabled = !preset.available;
         actions.append(apply, verify);
         card.append(node('h5', '', preset.label), note(preset.description), node('strong', '', details(rec)), note(target(rec)),
-          note(preset.available ? streamEncoders[rec.encoder] : 'Мало запаса по сети или кодированию'), actions);
+          note(preset.available ? streamEncoders[rec.encoder] : kText('Мало запаса по сети или кодированию')), actions);
         cards.append(card);
       }
       const routes = node('details', 'stream-route-details');
       routes.open = true;
-      routes.append(node('summary', '', 'Отклик серверов'), items);
-      report.replaceChildren(node('h4', '', 'Результаты проверки'),
-        note(`${result.cpu} · ${result.threads} потоков · ${result.memory} ГБ ОЗУ`),
-        note(hardware ? `Тест кодирования 720p · ${hardware}` : 'Рабочий кодировщик H.264 не найден.'),
-        note(result.best ? `Рекомендованный сервер — ${result.best.label} (${result.best.transport.toUpperCase()}).`
-          : 'Для рекомендаций использованы доступные данные о кодировщиках.'),
+      routes.append(node('summary', '', kText('Отклик серверов')), items);
+      report.replaceChildren(node('h4', '', kText('Результаты проверки')),
+        note(kFmt`${result.cpu} · ${result.threads} потоков · ${result.memory} ГБ ОЗУ`),
+        note(hardware ? kFmt`Тест кодирования 720p · ${hardware}` : kText('Рабочий кодировщик H.264 не найден.')),
+        note(result.best ? kFmt`Рекомендованный сервер — ${result.best.label} (${result.best.transport.toUpperCase()}).`
+          : kText('Для рекомендаций использованы доступные данные о кодировщиках.')),
         cards, ...(result.servers.length ? [routes] : []));
   }
 
-  const authSelect = twitch && choose([['key', 'Ключ вручную'], ['account', 'Из аккаунта Twitch']], profile.auth,
+  const authSelect = twitch && choose([['key', kText('Ключ вручную')], ['account', kText('Из аккаунта Twitch')]], profile.auth,
     value => { profile.auth = value; updateAuth(); });
   const twitchFields = twitch ? [columns(
-    field('Протокол передачи', choose([['rtmps', 'RTMPS · с шифрованием'], ['rtmp', 'RTMP · без шифрования']], profile.transport,
+    field(kText('Протокол передачи'), choose([['rtmps', kText('RTMPS · с шифрованием')], ['rtmp', kText('RTMP · без шифрования')]], profile.transport,
       value => { profile.transport = value; updateServer(); })),
-    field('Источник ключа', authSelect),
+    field(kText('Источник ключа'), authSelect),
   )] : [];
 
   function section(tone, title, ...content) {
@@ -300,24 +301,24 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
   automatic.checked = profile.chat.auto;
   automatic.onchange = () => { profile.chat.auto = automatic.checked; };
   const autoLabel = node('label', 'checkbox');
-  autoLabel.append(automatic, node('span', '', 'Открывать автоматически'));
-  const chatMode = field('Режим Twitch', choose([['native', 'Чат «Кадра»'], ['platform', 'Страница Twitch']],
+  autoLabel.append(automatic, node('span', '', kText('Открывать автоматически')));
+  const chatMode = field(kText('Режим Twitch'), choose([['native', kText('Чат «Кадра»')], ['platform', kText('Страница Twitch')]],
     profile.chat.view, value => { profile.chat.view = value; }));
   const chatNote = note('');
   function chatFields() {
     const selected = chatPlatform(provider, profile.address);
-    chatDestination.placeholder = { twitch: '@канал', kick: 'https://kick.com/канал',
-      youtube: '@канал или ссылка на эфир' }[selected] ?? 'https://…';
+    chatDestination.placeholder = { twitch: kText('@канал'), kick: kText('https://kick.com/канал'),
+      youtube: kText('@канал или ссылка на эфир') }[selected] ?? 'https://…';
     chatMode.hidden = selected !== 'twitch';
-    chatNote.textContent = selected === 'twitch' ? 'У привязанного аккаунта канал можно определить автоматически.'
-      : selected === 'youtube' ? 'Сохраните @канал для поиска текущего эфира или вставьте ссылку на конкретную трансляцию.'
-        : selected === 'kick' ? 'Сохраните логин канала или ссылку на его страницу.' : 'Сохраните ссылку на отдельную страницу чата.';
+    chatNote.textContent = selected === 'twitch' ? kText('У привязанного аккаунта канал можно определить автоматически.')
+      : selected === 'youtube' ? kText('Сохраните @канал для поиска текущего эфира или вставьте ссылку на конкретную трансляцию.')
+        : selected === 'kick' ? kText('Сохраните логин канала или ссылку на его страницу.') : kText('Сохраните ссылку на отдельную страницу чата.');
   }
   const broadcastPanel = node('div', 'stream-section-stack');
   const diagnosticsPanel = node('div', 'stream-section-stack');
   const chatPanel = node('div', 'stream-section-stack');
   const modes = node('div', 'settings-subtabs');
-  const sections = [['broadcast', 'Эфир', broadcastPanel], ['chat', 'Чат', chatPanel], ['diagnostics', 'Диагностика', diagnosticsPanel]];
+  const sections = [['broadcast', kText('Эфир'), broadcastPanel], ['chat', kText('Чат'), chatPanel], ['diagnostics', kText('Диагностика'), diagnosticsPanel]];
   const tabs = sections.map(([id, label]) => button(label, () => selectSection(id)));
   function selectSection(selected) {
     state.section = selected;
@@ -328,50 +329,50 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
   }
   modes.append(...tabs);
   broadcastPanel.append(
-    section('network', 'Подключение', columns(field('Площадка', display), field('Сервер', server)), customField, ...twitchFields, manualKey, line, ...(twitch ? [twitch.panel] : [])),
-    section('video', 'Кодирование',
-    columns(field('Метод обработки', choose(Object.entries(streamEncoders), profile.encoder, value => { profile.encoder = value; })),
-      field('Скорость кодирования', choose(Object.entries(streamPresets), profile.preset, value => { profile.preset = value; }))),
-    columns(field('Разрешение эфира', size),
-      field('Частота кадров', choose(streamFrameRates.map(fps => [fps, `${fps} FPS`]), profile.fps, value => { profile.fps = Number(value); }))),
-    columns(field('Битрейт видео CBR, кбит/с', numeric(profile.bitrate, 500, platform.cap, 100, value => { profile.bitrate = value; })),
-      field('Интервал ключевого кадра', keyframe)),
-    columns(field('Битрейт звука AAC', choose(rates.map(rate => [rate, `${rate} кбит/с`]), profile.audioRate, value => {
+    section('network', kText('Подключение'), columns(field(kText('Площадка'), display), field(kText('Сервер'), server)), customField, ...twitchFields, manualKey, line, ...(twitch ? [twitch.panel] : [])),
+    section('video', kText('Кодирование'),
+    columns(field(kText('Метод обработки'), choose(Object.entries(streamEncoders), profile.encoder, value => { profile.encoder = value; })),
+      field(kText('Скорость кодирования'), choose(Object.entries(streamPresets), profile.preset, value => { profile.preset = value; }))),
+    columns(field(kText('Разрешение эфира'), size),
+      field(kText('Частота кадров'), choose(streamFrameRates.map(fps => [fps, `${fps} FPS`]), profile.fps, value => { profile.fps = Number(value); }))),
+    columns(field(kText('Битрейт видео CBR, кбит/с'), numeric(profile.bitrate, 500, platform.cap, 100, value => { profile.bitrate = value; })),
+      field(kText('Интервал ключевого кадра'), keyframe)),
+    columns(field(kText('Битрейт звука AAC'), choose(rates.map(rate => [rate, kFmt`${rate} кбит/с`]), profile.audioRate, value => {
       profile.audioRate = Number(value);
       refreshWarnings();
-    })), field('Частота дискретизации звука', choose([[44100, '44,1 кГц'], [48000, '48 кГц']], profile.sampleRate, value => { profile.sampleRate = Number(value); }))),
-    withHelp(field('Задержка эфира, с', numeric(profile.delay, 0, 45, 1, value => { profile.delay = value; })),
-      'Задержка эфира', 'Кадр удерживает видео и звук перед отправкой. При обычном завершении сначала передаётся остаток буфера. Ноль отключает задержку.'),
+    })), field(kText('Частота дискретизации звука'), choose([[44100, kText('44,1 кГц')], [48000, kText('48 кГц')]], profile.sampleRate, value => { profile.sampleRate = Number(value); }))),
+    withHelp(field(kText('Задержка эфира, с'), numeric(profile.delay, 0, 45, 1, value => { profile.delay = value; })),
+      kText('Задержка эфира'), kText('Кадр удерживает видео и звук перед отправкой. При обычном завершении сначала передаётся остаток буфера. Ноль отключает задержку.')),
     warning, bandwidth),
-    section('network', 'При обрыве эфира', columns(
-      field('Повторные подключения', choose([[0, 'Выключены'], [1, '1 попытка'], [3, '3 попытки'], [5, '5 попыток'], [10, '10 попыток']],
+    section('network', kText('При обрыве эфира'), columns(
+      field(kText('Повторные подключения'), choose([[0, kText('Выключены')], [1, kText('1 попытка')], [3, kText('3 попытки')], [5, kText('5 попыток')], [10, kText('10 попыток')]],
         profile.reconnect, value => { profile.reconnect = Number(value); })),
-      field('Интервал', choose([3, 5, 10, 15, 30].map(n => [n, n + ' с']), profile.retrySeconds, value => { profile.retrySeconds = Number(value); }))),
-      note('КАДР повторит подключение после обрыва начавшегося эфира. Буфер задержки заполнится заново. Локальная запись продолжится.')));
+      field(kText('Интервал'), choose([3, 5, 10, 15, 30].map(n => [n, n + kText(' с')]), profile.retrySeconds, value => { profile.retrySeconds = Number(value); }))),
+      note(kText('КАДР повторит подключение после обрыва начавшегося эфира. Буфер задержки заполнится заново. Локальная запись продолжится.'))));
   diagnosticsPanel.append(
-    section('scan', 'Подбор параметров и сервера',
-      columns(withHelp(field('Исходящая скорость, Мбит/с', numeric(profile.upload, 0, 10000, .1, value => {
+    section('scan', kText('Подбор параметров и сервера'),
+      columns(withHelp(field(kText('Исходящая скорость, Мбит/с'), numeric(profile.upload, 0, 10000, .1, value => {
         profile.upload = value;
         clearScan();
-      })), 'Исходящая скорость', 'Введите скорость отдачи по результатам сетевого теста. При нуле используются осторожные значения.'), scan),
+      })), kText('Исходящая скорость'), kText('Введите скорость отдачи по результатам сетевого теста. При нуле используются осторожные значения.')), scan),
       report),
-    section('audio', 'Тест выбранных параметров', actions, testHint, testReport));
-  chatPanel.append(section('network', 'Панель чата', field('Канал или ссылка', chatDestination), chatMode, autoLabel, chatNote));
-  root.append(node('h3', '', 'Трансляция'), modes, broadcastPanel, chatPanel, diagnosticsPanel);
+    section('audio', kText('Тест выбранных параметров'), actions, testHint, testReport));
+  chatPanel.append(section('network', kText('Панель чата'), field(kText('Канал или ссылка'), chatDestination), chatMode, autoLabel, chatNote));
+  root.append(node('h3', '', kText('Трансляция')), modes, broadcastPanel, chatPanel, diagnosticsPanel);
   selectSection(state.section ?? 'broadcast');
   chatFields();
   keyActions.append(
-    button('Сохранить ключ', () => {
-      if (!key.value.trim()) { line.textContent = 'Вставьте ключ трансляции.'; return; }
+    button(kText('Сохранить ключ'), () => {
+      if (!key.value.trim()) { line.textContent = kText('Вставьте ключ трансляции.'); return; }
       void loadKey({ key: key.value.trim() });
     }),
-    button('Удалить ключ', () => { void loadKey({ key: null }); }),
+    button(kText('Удалить ключ'), () => { void loadKey({ key: null }); }),
   );
   state.refresh = () => {
     updateTestActions();
     if (state.pending === 'scan' || state.scanError) {
       report.hidden = false;
-      report.textContent = state.scanError ?? 'Проверяю кодировщики и доступность серверов…';
+      report.textContent = state.scanError ?? kText('Проверяю кодировщики и доступность серверов…');
     } else if (state.scan) showScan(state.scan);
     showTest();
   };

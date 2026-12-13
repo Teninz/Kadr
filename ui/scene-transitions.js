@@ -1,21 +1,22 @@
+import { kText } from './i18n.js';
 export const groups = [
-  ['basic', 'Основные'], ['move', 'Движение'], ['effects', 'Оптика'],
+  ['basic', kText('Основные')], ['move', kText('Движение')], ['effects', kText('Оптика')],
 ];
 
 export const effects = Object.fromEntries([
-  ['cut', 'Склейка', 'basic', 0],
-  ['fade', 'Затухание', 'basic', 300],
-  ['dip', 'Через цвет', 'basic', 600, { color: '#101219' }],
-  ['slide', 'Наплыв', 'move', 480, { direction: 'left' }],
-  ['soft', 'Мягкое раскрытие', 'move', 560, { direction: 'left', amount: 24 }],
-  ['zoom', 'Приближение', 'effects', 500, { amount: 30 }],
-  ['blur', 'Размытие', 'effects', 520, { amount: 30 }],
+  ['cut', kText('Склейка'), 'basic', 0],
+  ['fade', kText('Затухание'), 'basic', 300],
+  ['dip', kText('Через цвет'), 'basic', 600, { color: '#101219' }],
+  ['slide', kText('Наплыв'), 'move', 480, { direction: 'left' }],
+  ['soft', kText('Мягкое раскрытие'), 'move', 560, { direction: 'left', amount: 24 }],
+  ['zoom', kText('Приближение'), 'effects', 500, { amount: 30 }],
+  ['blur', kText('Размытие'), 'effects', 520, { amount: 30 }],
 ].map(([id, label, group, duration, values]) => [id, { label, group, duration, values: values ?? {} }]));
 
 const replacements = { push: 'slide', uncover: 'slide', doors: 'soft', wipe: 'soft', sweep: 'soft',
   'zoom-out': 'zoom', spin: 'zoom', flash: 'dip' };
-export const curves = { smooth: 'Плавная', linear: 'Равномерная', in: 'Ускорение', out: 'Замедление' };
-export const directions = { left: 'Влево', right: 'Вправо', up: 'Вверх', down: 'Вниз' };
+export const curves = { smooth: kText('Плавная'), linear: kText('Равномерная'), in: kText('Ускорение'), out: kText('Замедление') };
+export const directions = { left: kText('Влево'), right: kText('Вправо'), up: kText('Вверх'), down: kText('Вниз') };
 
 const bounded = (value, fallback, min, max) => Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
 

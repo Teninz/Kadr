@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { clamp } from './source-config.js';
 
 export const drawingLifetime = 5000;
@@ -32,7 +33,7 @@ export function readDrawingLayers(raw) {
       if (points.length) strokes.push({ tool: stroke.tool, color: stroke.color,
         width: Number.isFinite(stroke.width) ? clamp(stroke.width, 1, 48) : 6, points });
     }
-    return { id, name: typeof layer.name === 'string' ? layer.name.trim().slice(0, 80) || `Слой ${index + 1}` : `Слой ${index + 1}`,
+    return { id, name: typeof layer.name === 'string' ? layer.name.trim().slice(0, 80) || kFmt`Слой ${index + 1}` : kFmt`Слой ${index + 1}`,
       visible: layer.visible !== false, strokes };
   });
 }

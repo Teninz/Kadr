@@ -1,8 +1,9 @@
+import { kText } from './i18n.js';
 import { transformProperties, visualFilters } from './source-config.js';
 
 export function groupFields(raw) {
   const groupId = typeof raw?.groupId === 'string' && /^[\w-]{1,80}$/.test(raw.groupId) ? raw.groupId : '';
-  return { groupId, groupName: groupId ? String(raw.groupName ?? '').trim().slice(0, 60) || 'Группа' : '' };
+  return { groupId, groupName: groupId ? String(raw.groupName ?? '').trim().slice(0, 60) || kText('Группа') : '' };
 }
 
 // Only compositing properties are reversible. The device, its running stream,

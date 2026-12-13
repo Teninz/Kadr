@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 222" width="900" height="222" role="img" aria-label="Из одной сцены получаются эфир, запись игры без камеры и отдельный файл с камерой">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5447bd"/><stop offset="1" stop-color="#ff9a94"/></linearGradient>
+    <g id="game">
+      <rect width="160" height="90" rx="5" fill="url(#sky)"/>
+      <circle cx="106" cy="38" r="19" fill="#ffe2b7"/>
+      <path d="M0 58 35 27 62 57 77 48 109 69 141 35 160 49V90H0" fill="#51449a"/>
+      <path d="M0 51 24 61 46 54 94 79 160 57V90H0" fill="#28265b"/>
+      <path d="M0 71 59 82 92 84 160 71V90H0" fill="#161837"/>
+    </g>
+    <g id="cam">
+      <rect width="160" height="90" rx="5" fill="#393c67"/>
+      <circle cx="80" cy="36" r="19" fill="#ddd9ff"/>
+      <path d="M44 90a36 30 0 0 1 72 0" fill="#b9afff"/>
+    </g>
+    <g id="scene"><use href="#game"/><g transform="translate(104 54) scale(.32)"><use href="#cam"/><rect width="160" height="90" rx="5" stroke="white" fill="none" stroke-width="5"/></g></g>
+  </defs>
+  <rect width="900" height="222" rx="14" fill="#171824"/>
+  <path d="M235 109H294m-9-9 9 9-9 9" fill="none" stroke="#afaaf4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <use href="#scene" transform="translate(23 53) scale(1.2)"/>
+  <use href="#scene" x="326" y="62"/>
+  <use href="#game" x="520" y="62"/>
+  <use href="#cam" x="714" y="62"/>
+  <g font-family="Segoe UI,Arial,sans-serif" text-anchor="middle" fill="#f3f2ff" font-size="18" font-weight="bold">
+    <text x="119" y="35">Одна сцена</text><text x="406" y="35" fill="#ff949e">В эфир</text>
+    <text x="600" y="35" fill="#bbb7ff">Файл 1</text><text x="794" y="35" fill="#bbb7ff">Файл 2</text>
+    <g font-weight="normal" fill="#d4d3e6" font-size="17">
+      <text x="119" y="191">Игра + камера</text><text x="406" y="191">Вся сцена</text>
+      <text x="600" y="191">Только игра</text><text x="794" y="191">Только камера</text>
+    </g>
+  </g>
+</svg>

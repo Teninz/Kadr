@@ -1,3 +1,4 @@
+import { kText } from '../ui/i18n.js';
 import { app, ipcMain, shell, dialog, net } from 'electron';
 import { readFile, mkdir, rename, writeFile, unlink, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -52,7 +53,7 @@ export async function initializeUpdates(root, resources, trusted, getWindow) {
   }
 
   ipcMain.handle('kadr:updates', async (event, action) => {
-    if (!trusted(event) || restarting) return {error:'Обновление недоступно.'};
+    if (!trusted(event) || restarting) return {error:kText('Обновление недоступно.')};
     if (action === 'ready') {
       if (!started) {
         started = true;
@@ -65,7 +66,7 @@ export async function initializeUpdates(root, resources, trusted, getWindow) {
       await shell.openExternal(repo + '/releases/latest');
       return {};
     }
-    if (controller) return {error:'Дождитесь окончания операции.'};
+    if (controller) return {error:kText('Дождитесь окончания операции.')};
     const current = controller = new AbortController();
     try {
       if (action === 'check') {
@@ -74,7 +75,7 @@ export async function initializeUpdates(root, resources, trusted, getWindow) {
         plan = await checkRelease(fetchUpdate, version, runtime, key, AbortSignal.any([current.signal, AbortSignal.timeout(18000)]));
         return plan ? {version, next:plan.version, mode:plan.mode, size:plan.size} : {version};
       }
-      if (!plan || !app.isPackaged) return {error:'Повторите проверку в установленном приложении.'};
+      if (!plan || !app.isPackaged) return {error:kText('Повторите проверку в установленном приложении.')};
       if (action === 'download') {
         const signal = AbortSignal.any([current.signal, AbortSignal.timeout(15 * 60 * 1000)]);
         path = await downloadRelease(fetchUpdate, plan, dir, signal, percent => {
@@ -87,19 +88,19 @@ export async function initializeUpdates(root, resources, trusted, getWindow) {
         await verifyFile(path, manifest[plan.mode]);
         current.signal.throwIfAborted();
         const win = getWindow();
-        if (!win || win.isDestroyed()) throw Error('Закройте приложение и повторите проверку.');
+        if (!win || win.isDestroyed()) throw Error(kText('Закройте приложение и повторите проверку.'));
         restarting = true;
         // The normal beforeunload handler still has the last word if capture started.
         win.close();
         return {};
       }
-      return {error:'Сначала скачайте обновление.'};
+      return {error:kText('Сначала скачайте обновление.')};
     } catch (error) {
       if (current.signal.aborted) return {cancelled:true};
-      if (error.name === 'TimeoutError') return {error:'Истекло время ожидания GitHub. Повторите попытку позже.'};
-      if (error.code === 'ENOSPC') return {error:'Недостаточно места для обновления.'};
+      if (error.name === 'TimeoutError') return {error:kText('Истекло время ожидания GitHub. Повторите попытку позже.')};
+      if (error.code === 'ENOSPC') return {error:kText('Недостаточно места для обновления.')};
       if (error instanceof TypeError || error.name === 'SyntaxError' || error.code)
-        return {error:'Не удалось получить или проверить обновление. Проверьте соединение с GitHub и повторите попытку.'};
+        return {error:kText('Не удалось получить или проверить обновление. Проверьте соединение с GitHub и повторите попытку.')};
       return {error:error.message};
     } finally { controller = undefined; }
   });
@@ -125,7 +126,7 @@ export async function initializeUpdates(root, resources, trusted, getWindow) {
           });
         }
       } catch {
-        dialog.showErrorBox('КАДР · Обновление', 'Не удалось применить обновление. Откройте КАДР и повторите проверку.');
+        dialog.showErrorBox(kText('КАДР · Обновление'), kText('Не удалось применить обновление. Откройте КАДР и повторите проверку.'));
       }
     },
   };

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="134" height="48" viewBox="0 0 134 48" role="img" aria-label="Планы">
+  <rect x=".5" y=".5" width="133" height="47" rx="9" fill="#2a2b3f" stroke="#8582bf"/>
+  <path d="M17 35V14M17 15q5-4 10 0t9-1v12q-4 3-9 0t-10 0" fill="none" stroke="#fcfaff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="49" y="30" fill="#fcfaff" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="bold">Планы</text>
+</svg>

@@ -1,35 +1,36 @@
+import { kText } from './i18n.js';
 const node = (tag, css, text) => Object.assign(document.createElement(tag), { className: css ?? '', textContent: text ?? '' });
 const button = (css, text) => Object.assign(node('button', css, text), { type: 'button' });
 
 const sections = [
-  ['Захват', [
-    ['screen', 'Экран', 'display', 'screen'], ['window', 'Окно', 'display', 'window'],
-    ['game', 'Игра', 'game'], ['camera', 'Камера', 'camera'],
+  [kText('Захват'), [
+    ['screen', kText('Экран'), 'display', 'screen'], ['window', kText('Окно'), 'display', 'window'],
+    ['game', kText('Игра'), 'game'], ['camera', kText('Камера'), 'camera'],
   ]],
-  ['Медиа', [
-    ['image', 'Изображение', 'image'], ['media', 'Видео или аудиофайл', 'media'],
-    ['text', 'Текст', 'text'], ['color', 'Цвет', 'color'],
+  [kText('Медиа'), [
+    ['image', kText('Изображение'), 'image'], ['media', kText('Видео или аудиофайл'), 'media'],
+    ['text', kText('Текст'), 'text'], ['color', kText('Цвет'), 'color'],
   ]],
-  ['Аудио', [
-    ['application', 'Звук приложения', 'application'],
-    ['microphone', 'Микрофон', 'microphone'], ['system', 'Системный звук', 'system', 'screen'],
+  [kText('Аудио'), [
+    ['application', kText('Звук приложения'), 'application'],
+    ['microphone', kText('Микрофон'), 'microphone'], ['system', kText('Системный звук'), 'system', 'screen'],
   ]],
-  ['Оверлеи', [
-    ['browser', 'Браузер / виджет', 'browser'], ['chat', 'Чат Twitch', 'chat'], ['obs-plugin', 'Плагин OBS', 'obs-plugin'],
+  [kText('Оверлеи'), [
+    ['browser', kText('Браузер / виджет'), 'browser'], ['chat', kText('Чат Twitch'), 'chat'], ['obs-plugin', kText('Плагин OBS'), 'obs-plugin'],
   ]],
 ];
 
 const hints = {
-  application: 'Звук программы и её дочерних процессов появится в микшере. Браузер может передавать звук всех вкладок.',
-  display: 'Выберите экран или окно, чтобы увидеть его миниатюру.',
-  game: 'Захватите игру напрямую через DirectX / OpenGL или выберите окно либо монитор.',
-  camera: 'Выберите камеру и запустите предпросмотр.',
-  image: 'Выберите файл изображения.',
-  media: 'Выберите видео или аудиофайл.',
-  microphone: 'Запустите предпросмотр, чтобы проверить сигнал микрофона.',
-  system: 'Выберите экран и запустите предпросмотр звука.',
-  browser: 'Введите адрес виджета и запустите предпросмотр.',
-  'obs-plugin': 'Выберите пакет и тип источника, затем запустите предпросмотр.',
+  application: kText('Звук программы и её дочерних процессов появится в микшере. Браузер может передавать звук всех вкладок.'),
+  display: kText('Выберите экран или окно, чтобы увидеть его миниатюру.'),
+  game: kText('Захватите игру напрямую через DirectX / OpenGL или выберите окно либо монитор.'),
+  camera: kText('Выберите камеру и запустите предпросмотр.'),
+  image: kText('Выберите файл изображения.'),
+  media: kText('Выберите видео или аудиофайл.'),
+  microphone: kText('Запустите предпросмотр, чтобы проверить сигнал микрофона.'),
+  system: kText('Выберите экран и запустите предпросмотр звука.'),
+  browser: kText('Введите адрес виджета и запустите предпросмотр.'),
+  'obs-plugin': kText('Выберите пакет и тип источника, затем запустите предпросмотр.'),
 };
 
 export function captureHint(type) { return hints[type] ?? ''; }
@@ -37,7 +38,7 @@ export function captureHint(type) { return hints[type] ?? ''; }
 export function sourceCards(entries, { glyphs, paint, press, selected = () => false, multiple = false }) {
   const grid = node('div', 'source-card-grid');
   if (!entries.length) {
-    grid.append(node('p', 'source-catalog-empty', 'В этой коллекции пока нет подходящих источников.'));
+    grid.append(node('p', 'source-catalog-empty', kText('В этой коллекции пока нет подходящих источников.')));
     return grid;
   }
   const running = new Set();
@@ -91,7 +92,7 @@ export function sourceCards(entries, { glyphs, paint, press, selected = () => fa
 export function sourceCatalog({ glyphs, audio, entries, paint, choose }) {
   const root = node('div', 'source-catalog');
   const sidebar = node('nav', 'source-catalog-nav');
-  sidebar.setAttribute('aria-label', 'Типы источников');
+  sidebar.setAttribute('aria-label', kText('Типы источников'));
   const body = node('section', 'source-catalog-body');
   const editor = node('div', 'source-catalog-editor');
   const mode = node('h3', 'source-catalog-title');
@@ -116,11 +117,11 @@ export function sourceCatalog({ glyphs, audio, entries, paint, choose }) {
   function list() {
     active('recent');
     choose();
-    mode.textContent = 'Недавние источники';
+    mode.textContent = kText('Недавние источники');
     editor.hidden = true;
     const search = node('input', 'source-catalog-search');
     search.type = 'search';
-    search.placeholder = 'Поиск по имени источника или сцены';
+    search.placeholder = kText('Поиск по имени источника или сцены');
     search.setAttribute('aria-label', search.placeholder);
     const results = node('div');
     function filter() {
@@ -132,17 +133,17 @@ export function sourceCatalog({ glyphs, audio, entries, paint, choose }) {
         if (type) browse(type, source);
       } }));
     }
-    recent.replaceChildren(search, node('p', 'source-catalog-empty', 'Выберите источник, чтобы создать копию с его настройками.'), results);
+    recent.replaceChildren(search, node('p', 'source-catalog-empty', kText('Выберите источник, чтобы создать копию с его настройками.')), results);
     search.oninput = filter;
     filter();
   }
-  const recentButton = button('source-kind-button', 'Недавние');
+  const recentButton = button('source-kind-button', kText('Недавние'));
   recentButton.dataset.catalogType = 'recent';
   recentButton.onclick = list;
   sidebar.append(recentButton);
   all.set('recent', recentButton);
   for (const [name, items] of sections) {
-    if (audio && name !== 'Аудио') continue;
+    if (audio && name !== kText('Аудио')) continue;
     const group = node('div', 'source-kind-group');
     group.append(node('span', 'source-kind-caption', name));
     for (const item of items) {
@@ -170,7 +171,7 @@ export function sourcePreview({ paint, read, media }) {
   const canvas = node('canvas', 'source-preview-canvas');
   canvas.width = 480;
   canvas.height = 270;
-  canvas.setAttribute('aria-label', 'Предпросмотр добавляемого источника');
+  canvas.setAttribute('aria-label', kText('Предпросмотр добавляемого источника'));
   const empty = node('p', 'source-preview-empty');
   const meter = node('meter', 'source-preview-meter');
   meter.min = 0;
@@ -178,8 +179,8 @@ export function sourcePreview({ paint, read, media }) {
   meter.low = 0.25;
   meter.high = 0.85;
   meter.optimum = 0.6;
-  meter.setAttribute('aria-label', 'Уровень входного звука');
-  const meterLabel = node('span', 'source-level-label', 'Уровень сигнала');
+  meter.setAttribute('aria-label', kText('Уровень входного звука'));
+  const meterLabel = node('span', 'source-level-label', kText('Уровень сигнала'));
   const sound = node('div', 'source-preview-audio');
   sound.append(meterLabel, meter);
   root.append(canvas, empty, sound);

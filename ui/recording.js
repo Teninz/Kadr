@@ -1,11 +1,13 @@
+import { kText, kFmt } from './i18n.js';
 import { formats } from './recording-config.js';
 import { encodingLabel } from './record-encoders.js';
 import { GpuRecorder, prepareGpuGroup } from './gpu-recording.js';
+import { renderBatch } from './render-batch.js';
 
 let configuration;
 export function engineConfig() {
   configuration ??= fetch('/api/config').then(async response => {
-    if (!response.ok) throw Error('Локальный сервер записи недоступен.');
+    if (!response.ok) throw Error(kText('Локальный сервер записи недоступен.'));
     return response.json();
   }).catch(error => { configuration = undefined; throw error; });
   return configuration;
@@ -24,7 +26,7 @@ export async function recordingApi(path, { body, json, frame } = {}) {
   }
   const response = await fetch(`/api/${path}`, { method: body === undefined ? 'GET' : 'POST', headers, body });
   const result = await response.json();
-  if (!response.ok) throw Error(result.error);
+  if (!response.ok) throw Error(kText(result.error));
   return result;
 }
 
@@ -35,13 +37,13 @@ function videoProfile() {
     ['video/webm;codecs=vp8', 'vp8'],
   ];
   const supported = choices.find(([mimeType]) => MediaRecorder.isTypeSupported(mimeType));
-  if (!supported) throw Error('Браузер не поддерживает видео для записи.');
+  if (!supported) throw Error(kText('Браузер не поддерживает видео для записи.'));
   return supported;
 }
 
 export function prepareStream(recorder, route, codec, onError, {
   maxBuffered = 96 * 1024 * 1024, chunkSize = 8 * 1024 * 1024,
-  backlogMessage = 'Хранилище не успевает записывать фрагменты.', delayMs = 0,
+  backlogMessage = kText('Хранилище не успевает записывать фрагменты.'), delayMs = 0,
 } = {}) {
   const state = { recorder, codec, offset: 0, bytes: 0, failure: undefined };
   let wake;
@@ -98,7 +100,7 @@ function videoPort(route) {
   return {
     send(buffer,frame) {
       return new Promise(resolve => {
-        const timer = setTimeout(() => resolve({error:'Нет ответа от кодировщика.'}),10000);
+        const timer = setTimeout(() => resolve({error:kText('Нет ответа от кодировщика.')}),10000);
         replies.push(response => { clearTimeout(timer); resolve(response); });
         port1.postMessage({...frame,buffer});
       });
@@ -118,7 +120,7 @@ function rawStream(track, route, settings, plan, onError) {
     const pending = [];
     async function acknowledge() {
       const progress = await pending.shift();
-      if (progress.error) throw Error(progress.error);
+      if (progress.error) throw Error(kText(progress.error));
       state.encoded = progress.encoded;
       state.repeated = progress.repeated;
     }
@@ -126,7 +128,7 @@ function rawStream(track, route, settings, plan, onError) {
       while (recorder.state !== 'inactive') {
         const {value:frame,done} = await reader.read();
         if (done) {
-          if (recorder.state !== 'inactive') throw Error('Холст перестал передавать кадры.');
+          if (recorder.state !== 'inactive') throw Error(kText('Холст перестал передавать кадры.'));
           break;
         }
         try {
@@ -136,7 +138,7 @@ function rawStream(track, route, settings, plan, onError) {
           const index = Math.abs(position - previous - 1) < 0.9 ? previous + 1 : Math.floor(position);
           if (index <= previous) continue;
           if (frame.displayWidth !== plan.canvas.width || frame.displayHeight !== plan.canvas.height || !frame.format)
-            throw Error('Неподдерживаемый размер или формат кадра.');
+            throw Error(kText('Неподдерживаемый размер или формат кадра.'));
           const frameBytes = frame.allocationSize();
           const buffer = new Uint8Array(frameBytes);
           await frame.copyTo(buffer);
@@ -237,7 +239,7 @@ export class Recorder {
     return (this.#current?.outputs ?? []).map(({plan,streams:[video],gpu}) => {
       if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),frames:gpu.frames,dropped:gpu.dropped};
       const label = video.codec === 'raw' ? encodingLabel(plan.encoding) +
-        (video.encoded ? '' : ' · запуск…') : video.codec === 'h264' ? 'Chromium · H.264' : 'Chromium · VP8 → x264';
+        (video.encoded ? '' : kText(' · запуск…')) : video.codec === 'h264' ? 'Chromium · H.264' : 'Chromium · VP8 → x264';
       return {name:plan.name,label,repeated:video.repeated || 0};
     });
   }
@@ -277,7 +279,7 @@ export class Recorder {
     if (plans.some(plan => plan.tracks.length)) await media.audio();
     for (const plan of plans) {
       if (plan.tracks.length > (formats[plan.format].maxTracks ?? 6)) {
-        throw Error(`Для «${plan.name}» формат ${formats[plan.format].label} допускает только одну дорожку.`);
+        throw Error(kFmt`Для «${plan.name}» формат ${formats[plan.format].label} допускает только одну дорожку.`);
       }
     }
     const data = {
@@ -319,7 +321,7 @@ export class Recorder {
     }
     segment.since = paused ? null : boundary;
     if (!paused) for (const output of segment.outputs) if (output.gpu) output.frame(boundary);
-    if (segment.error) throw Error(segment.error);
+    if (segment.error) throw Error(kText(segment.error));
     return boundary;
   }
 
@@ -400,7 +402,9 @@ export class Recorder {
   frame() {
     if (this.phase !== 'recording') return;
     const now = performance.now();
-    for (const output of this.#current?.outputs ?? []) output.frame(now);
+    renderBatch(() => {
+      for (const output of this.#current?.outputs ?? []) output.frame(now);
+    });
     this.#frames++;
     if (now - this.#frameSince >= 2200) {
       this.actualFps = this.#frames * 1000 / (now - this.#frameSince);

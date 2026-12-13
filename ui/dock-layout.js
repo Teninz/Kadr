@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { dockGap, dockTabsHeight, minimumDockSize, placeDock, projectDocks, readDockLayout, hideChatDock, restoreChatDock } from './dock-tree.js';
 import { hasDock, hideBroadcastDock, restoreBroadcastDock } from './dock-tree.js';
 
@@ -5,7 +6,7 @@ export { readDockLayout };
 
 const inset = 10;
 const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' };
-const directionNames = { left: 'Слева', right: 'Справа', top: 'Сверху', bottom: 'Снизу' };
+const directionNames = { left: kText('Слева'), right: kText('Справа'), top: kText('Сверху'), bottom: kText('Снизу') };
 
 function make(tag, className) {
   const node = document.createElement(tag);
@@ -52,7 +53,7 @@ export function setupDockLayout(main, stage, read, write) {
   }
 
   function title(id) {
-    return headings.get(id)?.textContent ?? 'Холст';
+    return headings.get(id)?.textContent ?? kText('Холст');
   }
 
   function updateTabs(node, rect, present) {
@@ -61,7 +62,7 @@ export function setupDockLayout(main, stage, read, write) {
     if (!tabBars.has(key)) {
       const bar = make('div', 'dock-tabs');
       bar.setAttribute('role', 'group');
-      bar.setAttribute('aria-label', 'Панели в этой группе');
+      bar.setAttribute('aria-label', kText('Панели в этой группе'));
       for (const id of node.panels) {
         const tab = make('button', 'dock-tab');
         tab.type = 'button';
@@ -97,11 +98,11 @@ export function setupDockLayout(main, stage, read, write) {
     handle.classList.toggle('horizontal', horizontal);
     handle.classList.toggle('vertical', !horizontal);
     handle.setAttribute('aria-orientation', horizontal ? 'horizontal' : 'vertical');
-    handle.setAttribute('aria-label', horizontal ? 'Высота панелей' : 'Ширина панелей');
+    handle.setAttribute('aria-label', horizontal ? kText('Высота панелей') : kText('Ширина панелей'));
     handle.setAttribute('aria-valuemin', min);
     handle.setAttribute('aria-valuemax', max);
     handle.setAttribute('aria-valuenow', value);
-    handle.setAttribute('aria-valuetext', `${value} пикселей`);
+    handle.setAttribute('aria-valuetext', kFmt`${value} пикселей`);
     handle.hidden = locked || min === max;
     handle.tabIndex = handle.hidden ? -1 : 0;
     setRect(handle, rect);
@@ -123,7 +124,7 @@ export function setupDockLayout(main, stage, read, write) {
     work.classList.toggle('is-locked', locked);
     for (const heading of headings.values()) {
       heading.tabIndex = locked ? -1 : 0;
-      heading.title = locked ? '' : 'Перетащите панель к краю, между панелями или на другую панель. С клавиатуры — Alt и стрелки.';
+      heading.title = locked ? '' : kText('Перетащите панель к краю, между панелями или на другую панель. С клавиатуры — Alt и стрелки.');
     }
     const projection = { ...projectDocks(tree, width, height, layout.compact), width, height };
     if (!preview) placement = projection;
@@ -143,7 +144,7 @@ export function setupDockLayout(main, stage, read, write) {
         panel.classList.toggle('is-mini',compact);
         const toggle = panel.querySelector('.dock-fold');
         toggle.setAttribute('aria-expanded',!compact);
-        toggle.title = (compact ? 'Развернуть' : 'Свернуть') + ' · ' + title(id);
+        toggle.title = (compact ? kText('Развернуть') : kText('Свернуть')) + ' · ' + title(id);
         toggle.setAttribute('aria-label',toggle.title);
         visible.add(id);
         panel.hidden = id !== node.active;
@@ -227,8 +228,8 @@ export function setupDockLayout(main, stage, read, write) {
     const { rect } = projectDocks(drag.plan, width, height, read().compact).leaves.find(({ node }) => node.panels.includes(drag.id));
     render({ ...read(), tree: drag.plan }, true);
     setRect(guide, rect);
-    guide.textContent = target.side === 'tabs' ? `Вкладка · ${title(target.target)}`
-      : `${directionNames[target.side]} · ${target.target ? title(target.target) : 'Рабочая область'}`;
+    guide.textContent = target.side === 'tabs' ? kFmt`Вкладка · ${title(target.target)}`
+      : `${directionNames[target.side]} · ${target.target ? title(target.target) : kText('Рабочая область')}`;
   }
 
   function beginDrag(event, id) {
@@ -370,7 +371,7 @@ export function setupDockLayout(main, stage, read, write) {
     const value = setSize(divider, divider.value + offset);
     size.changed = value !== divider.value;
     render(layout);
-    showPointerLabel(localPoint(event), `${divider.node.axis === 'x' ? 'Ширина' : 'Высота'} · ${value} / ${divider.available - value} пкс`);
+    showPointerLabel(localPoint(event), kFmt`${divider.node.axis === 'x' ? kText('Ширина') : kText('Высота')} · ${value} / ${divider.available - value} пкс`);
   });
   window.addEventListener('pointerup', event => { endDrag(event, true); endSize(event, true); });
   window.addEventListener('pointercancel', event => { endDrag(event, false); endSize(event, false); });

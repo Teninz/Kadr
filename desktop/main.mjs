@@ -1,3 +1,4 @@
+import { kText, kFmt, selectLanguage } from '../ui/i18n.js';
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -46,13 +47,17 @@ function isMainFrame(contents, frame) {
 async function openProject() {
   const partition = session.defaultSession;
   const trustedIPC = event => isMainFrame(event.sender, event.senderFrame);
+  ipcMain.on('kadr:language',(event,value)=>{if(trustedIPC(event))selectLanguage(value);});
+  ipcMain.on('kadr:reload-studio',event=>{
+    if(trustedIPC(event)) event.sender.reload();
+  });
   ipcMain.on('kadr:video-port', (event, route) => {
     if (!trustedIPC(event) || event.ports.length !== 1) return;
     service.attachVideo(route,event.ports[0]);
   });
   ipcMain.handle('kadr:open-record-folder', async (event, path) => {
     if (!trustedIPC(event) || typeof path !== 'string' || !/^[A-Z]:[\\/]/i.test(path) ||
-        !(await stat(path).catch(() => null))?.isDirectory()) throw Error('Папка недоступна.');
+        !(await stat(path).catch(() => null))?.isDirectory()) throw Error(kText('Папка недоступна.'));
     const error = await shell.openPath(path);
     if (error) throw Error(error);
   });
@@ -62,11 +67,11 @@ async function openProject() {
     if (!trustedIPC(event)) return [];
     if (!manual) return findProfiles(app.getPath('appData'));
     const choice=await dialog.showOpenDialog(mainWindow,{
-      title:'Настройки OBS или Streamlabs · basic.ini',
-      properties:['openFile','dontAddToRecent'],filters:[{name:'Профиль INI',extensions:['ini']}],
+      title:kText('Настройки OBS или Streamlabs · basic.ini'),
+      properties:['openFile','dontAddToRecent'],filters:[{name:kText('Профиль INI'),extensions:['ini']}],
     });
     if (choice.canceled) return [];
-    if (!/\.ini$/i.test(choice.filePaths[0])) throw Error('Выберите профиль INI.');
+    if (!/\.ini$/i.test(choice.filePaths[0])) throw Error(kText('Выберите профиль INI.'));
     return [await readProfile(choice.filePaths[0])];
   });
   const closeOutputs = installProgramOutputs(trustedIPC, resources);
@@ -148,15 +153,15 @@ async function openProject() {
     const existing = typeof initial === 'string' && initial.length <= 1000 && isAbsolute(initial) &&
       (await stat(initial).catch(() => null))?.isDirectory();
     const selection = await dialog.showOpenDialog(mainWindow, {
-      title: 'Папка сохранения',
-      buttonLabel: 'Выбрать папку',
+      title: kText('Папка сохранения'),
+      buttonLabel: kText('Выбрать папку'),
       defaultPath: existing ? initial : app.getPath('videos'),
       properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
     });
     return selection.canceled ? null : selection.filePaths[0];
   });
   mainWindow = new BrowserWindow({
-    title: `Кадр ${updates.version}`,
+    title: kFmt`Кадр ${updates.version}`,
     width: 1280, height: 900, minWidth: 620, minHeight: 640,
     icon: file('../Kadr.ico'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181e' : '#edecf1',
@@ -177,9 +182,9 @@ async function openProject() {
     closeNotice = true;
     try {
       await dialog.showMessageBox(mainWindow, {
-        type: 'info', title: 'Захват ещё открыт',
-        message: 'Завершите трансляцию и запись, затем дождитесь сохранения файлов.',
-        buttons: ['Понятно'],
+        type: 'info', title: kText('Захват ещё открыт'),
+        message: kText('Завершите трансляцию и запись, затем дождитесь сохранения файлов.'),
+        buttons: [kText('Понятно')],
       });
     } finally { closeNotice = false; }
   });
@@ -235,9 +240,9 @@ if (!app.requestSingleInstanceLock()) {
   });
   function report(error) {
     const reason = error.code === 'EADDRINUSE'
-      ? 'Завершите запись и закройте предыдущую версию «Кадра», включая окно консоли, затем запустите приложение снова.'
+      ? kText('Завершите запись и закройте предыдущую версию «Кадра», включая окно консоли, затем запустите приложение снова.')
       : error.message;
-    dialog.showErrorBox('Не удалось открыть «Кадр»', reason);
+    dialog.showErrorBox(kText('Не удалось открыть «Кадр»'), reason);
     app.quit();
   }
   try {

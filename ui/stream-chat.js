@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { chatPlatform, chatTarget, readChatSettings } from './chat-routing.js';
 import { loadAppearance } from './chat-appearance.js';
 import { recordingApi } from './recording.js';
@@ -14,20 +15,20 @@ export function setupStreamChat(panel, { profile, reveal, editConnection, editSt
   const twitch = setupTwitchChat(native);
   const toolbar = make('div');
   toolbar.className = 'chat-toolbar';
-  const service = make('strong', 'Чат');
-  const change = button('Подключение', editConnection);
-  const style = button('Вид', editStyle);
-  style.title = 'Редактор оформления чата';
+  const service = make('strong', kText('Чат'));
+  const change = button(kText('Подключение'), editConnection);
+  const style = button(kText('Вид'), editStyle);
+  style.title = kText('Редактор оформления чата');
   toolbar.append(service, change, style);
   const browser = make('div');
   browser.className = 'chat-web';
-  const feedback = make('p', 'Настройте трансляцию, чтобы открыть чат.');
+  const feedback = make('p', kText('Настройте трансляцию, чтобы открыть чат.'));
   feedback.className = 'chat-empty';
   feedback.setAttribute('role', 'status');
   const footer = make('div');
   footer.className = 'chat-toolbar chat-web-footer';
-  const refresh = button('Обновить', () => void sync({ manual: true, refresh: true }));
-  const external = button('В браузере', () => { void window.kadrDesktop?.chatExternal(); });
+  const refresh = button(kText('Обновить'), () => void sync({ manual: true, refresh: true }));
+  const external = button(kText('В браузере'), () => { void window.kadrDesktop?.chatExternal(); });
   footer.append(refresh, external);
   panel.append(toolbar, native, feedback, browser, footer);
 
@@ -89,11 +90,11 @@ export function setupStreamChat(panel, { profile, reveal, editConnection, editSt
       if (!force && pageReady && fingerprint === key) return;
     }
     if (!force && !manual && fingerprint === key) return;
-    if (fingerprint !== key && pageReady) display('note', 'Открываю чат новой площадки…');
+    if (fingerprint !== key && pageReady) display('note', kText('Открываю чат новой площадки…'));
     fingerprint = key;
     const check = ++revision;
     clearTimeout(retry);
-    service.textContent = selected === 'custom' ? 'Чат' : streamPlatforms[selected].label;
+    service.textContent = selected === 'custom' ? kText('Чат') : streamPlatforms[selected].label;
     const status = selected === 'twitch'
       ? recordingApi('twitch/status').catch(() => null) : Promise.resolve(null);
     const credentials = recordingApi('live/credentials', { json: { provider, profile: settings } }).catch(() => null);
@@ -104,7 +105,7 @@ export function setupStreamChat(panel, { profile, reveal, editConnection, editSt
     const destination = chatTarget(selected, target);
     if (auto && destination) reveal(false);
     if (manualTarget !== key && !auto) {
-      display('note', 'Настройте трансляцию или укажите канал.');
+      display('note', kText('Настройте трансляцию или укажите канал.'));
       void window.kadrDesktop?.chatDock(null);
       return;
     }
@@ -115,24 +116,24 @@ export function setupStreamChat(panel, { profile, reveal, editConnection, editSt
       return;
     }
     if (!destination) {
-      display('note', selected === 'youtube' ? 'Укажите адрес эфира или канал YouTube один раз.'
-        : selected === 'kick' ? 'Укажите логин или ссылку на канал Kick один раз.'
-          : selected === 'twitch' ? 'Привяжите аккаунт Twitch или укажите канал.'
-            : 'Укажите ссылку на отдельную страницу чата.');
+      display('note', selected === 'youtube' ? kText('Укажите адрес эфира или канал YouTube один раз.')
+        : selected === 'kick' ? kText('Укажите логин или ссылку на канал Kick один раз.')
+          : selected === 'twitch' ? kText('Привяжите аккаунт Twitch или укажите канал.')
+            : kText('Укажите ссылку на отдельную страницу чата.'));
       void window.kadrDesktop?.chatDock(null);
       return;
     }
     if (!window.kadrDesktop) {
-      display('note', 'Панель страницы площадки доступна в приложении Windows.');
+      display('note', kText('Панель страницы площадки доступна в приложении Windows.'));
       return;
     }
-    display('note', 'Открываю чат площадки…');
+    display('note', kText('Открываю чат площадки…'));
     try {
       const dark = appearance.panelTheme === 'dark' || (appearance.panelTheme === 'system' && document.documentElement.dataset.theme !== 'light');
       const result = await window.kadrDesktop.chatDock({ provider: selected, target, dark });
       if (check !== revision || !result) return;
       if (result.waiting) {
-        display('note', 'Ожидаю активный эфир YouTube. Проверка повторится автоматически.', { hasLink: true });
+        display('note', kText('Ожидаю активный эфир YouTube. Проверка повторится автоматически.'), { hasLink: true });
         retry = setTimeout(() => void sync({ refresh: true }), 25000);
       } else display('browser', '', { hasLink: true });
     } catch (error) {

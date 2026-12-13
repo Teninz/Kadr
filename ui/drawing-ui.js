@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { clamp } from './source-config.js';
 import { drawingLifetime, paintDrawings, paintTemporary, temporaryAlive, trimTemporaryBrush } from './drawing.js';
 import { bindReorder, place } from './reorder.js';
@@ -81,7 +82,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
       check.type = 'checkbox';
       check.className = 'drawing-mark';
       check.checked = current.marked.has(layer.id);
-      check.setAttribute('aria-label', `Отметить «${layer.name}» для удаления`);
+      check.setAttribute('aria-label', kFmt`Отметить «${layer.name}» для удаления`);
       check.onchange = () => {
         if (check.checked) current.marked.add(layer.id);
         else current.marked.delete(layer.id);
@@ -92,7 +93,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
       select.className = 'drawing-layer-name';
       select.dataset.reorderHandle = '';
       select.draggable = true;
-      select.title = `${layer.name} · перетащите для изменения порядка или используйте Alt+↑/↓`;
+      select.title = kFmt`${layer.name} · перетащите для изменения порядка или используйте Alt+↑/↓`;
       select.textContent = layer.name;
       select.setAttribute('aria-pressed', layer === active);
       select.onclick = () => { current.activeId = layer.id; refresh(); };
@@ -100,7 +101,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
       visibility.type = 'button';
       visibility.className = 'drawing-layer-eye';
       visibility.textContent = layer.visible ? '◉' : '○';
-      visibility.setAttribute('aria-label', `${layer.visible ? 'Скрыть' : 'Показать'} «${layer.name}»`);
+      visibility.setAttribute('aria-label', `${layer.visible ? kText('Скрыть') : kText('Показать')} «${layer.name}»`);
       visibility.title = visibility.getAttribute('aria-label');
       visibility.onclick = () => change(target, layers.map(other => other === layer ? { ...other, visible: !other.visible } : other));
       row.append(check, select, visibility);
@@ -108,7 +109,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
     }));
     if (!layers.length) {
       const hint = document.createElement('p');
-      hint.textContent = 'Первый постоянный штрих создаст слой.';
+      hint.textContent = kText('Первый постоянный штрих создаст слой.');
       list.append(hint);
     }
     if (focusKey) {
@@ -116,7 +117,7 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
       [...(row?.children ?? [])].find(node => node.className === focusKey[1])?.focus({ preventScroll: true });
     }
     remove.disabled = !current.marked.size;
-    layerToggle.title = active ? `Активный слой: ${active.name}` : 'Слои рисунка';
+    layerToggle.title = active ? kFmt`Активный слой: ${active.name}` : kText('Слои рисунка');
     syncUndo();
   }
 
@@ -137,8 +138,8 @@ export function setupDrawing({ preview, owner, ready, save, repaint, onStrokeSta
   function newLayer(target) {
     const names = new Set((target.drawings ?? []).map(layer => layer.name));
     let index = names.size + 1;
-    while (names.has(`Слой ${index}`)) index++;
-    return { id: crypto.randomUUID(), name: `Слой ${index}`, visible: true, strokes: [] };
+    while (names.has(kFmt`Слой ${index}`)) index++;
+    return { id: crypto.randomUUID(), name: kFmt`Слой ${index}`, visible: true, strokes: [] };
   }
 
   function undo() {

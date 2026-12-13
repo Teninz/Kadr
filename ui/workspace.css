@@ -94,7 +94,7 @@
 @container (max-width: 225px) {
   .dock.controls .panel-content #record.recording {font-size:0}
   .dock.controls .panel-content #stream[data-phase=idle] {font-size:0}
-  .dock.controls .panel-content #stream[data-phase=idle]::after {content:'Начать эфир';font-size:12px}
+  .dock.controls .panel-content #stream[data-phase=idle]::after {content:attr(data-short-start);font-size:12px}
   .dock .toolbar button:not(.icon) {font-size:11px; padding-inline:2px}
   .dock .toolbar .icon {width:20px}
   .dock .record-heading #capture-state {display:none}

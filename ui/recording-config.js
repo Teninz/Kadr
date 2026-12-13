@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { audioProperties, transformProperties } from './source-config.js';
 import { groupFields } from './layer-edits.js';
 import { readDrawingLayers } from './drawing.js';
@@ -45,8 +46,8 @@ export const resolutions = ['640x360', '854x480', '960x540', '1024x576', '1280x7
 function readDefaultAudio(raw) {
   const saved = Array.isArray(raw) ? raw.slice(0, 2) : [];
   return [
-    { id: 'default-desktop', name: 'Звук рабочего стола', type: 'system', kind: 'desktop' },
-    { id: 'default-microphone', name: 'Микрофон', type: 'microphone', kind: 'microphone' },
+    { id: 'default-desktop', name: kText('Звук рабочего стола'), type: 'system', kind: 'desktop' },
+    { id: 'default-microphone', name: kText('Микрофон'), type: 'microphone', kind: 'microphone' },
   ].map(source => {
     const state = saved.find(item => item?.id === source.id);
     return {
@@ -56,9 +57,9 @@ function readDefaultAudio(raw) {
 }
 export const defaultOutput = () => ({
   ...readEncoding(null, true),
-  id: crypto.randomUUID(), name: 'Сцена', kind: 'program', sceneId: '', sourceIds: [], fill: false, enabled: true, layout: [], background: defaultBackground,
+  id: crypto.randomUUID(), name: kText('Сцена'), kind: 'program', sceneId: '', sourceIds: [], fill: false, enabled: true, layout: [], background: defaultBackground,
   recordDrawings: false,
-  format: '', audioMode: 'mix', tracks: [{ name: 'Общий звук', sourceIds: [] }],
+  format: '', audioMode: 'mix', tracks: [{ name: kText('Общий звук'), sourceIds: [] }],
 });
 
 export function readOutput(raw, index = 0) {
@@ -78,7 +79,7 @@ export function readOutput(raw, index = 0) {
   }
   return {
     id: ids([raw?.id])[0] ?? crypto.randomUUID(),
-    name: text(raw?.name, `Запись ${index + 1}`),
+    name: text(raw?.name, kFmt`Запись ${index + 1}`),
     kind: raw?.kind === 'layers' ? 'layers' : 'program',
     sceneId: ids([raw?.sceneId])[0] ?? '',
     sourceIds, layout, enabled: raw?.enabled !== false, removedAudio: raw?.removedAudio === true,
@@ -89,8 +90,8 @@ export function readOutput(raw, index = 0) {
     ...readEncoding(raw, true),
     audioMode: ['mix', 'tracks', 'off'].includes(raw?.audioMode) ? raw.audioMode : 'mix',
     tracks: Array.isArray(raw?.tracks) ? raw.tracks.slice(0, MAX_TRACKS).map((track, trackIndex) => ({
-      name: text(track?.name, `Дорожка ${trackIndex + 1}`), sourceIds: ids(track?.sourceIds),
-    })) : [{ name: 'Общий звук', sourceIds: [] }],
+      name: text(track?.name, kFmt`Дорожка ${trackIndex + 1}`), sourceIds: ids(track?.sourceIds),
+    })) : [{ name: kText('Общий звук'), sourceIds: [] }],
   };
 }
 

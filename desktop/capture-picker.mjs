@@ -1,3 +1,4 @@
+import { kText, language } from '../ui/i18n.js';
 import { BrowserWindow, desktopCapturer, ipcMain, nativeTheme } from 'electron';
 import { fileURLToPath } from 'node:url';
 
@@ -92,7 +93,7 @@ export function configureCapturePicker(session, origin, allowed, parent) {
       if (!owner || owner.isDestroyed() || !allowed(request)) return finish();
       const picker = selection.window = new BrowserWindow({
         parent: owner, modal: true, show: false,
-        title: selection.game ? 'Выбор окна игры' : 'Выбор источника захвата', width: 720, height: 530, minWidth: 560, minHeight: 390,
+        title: selection.game ? kText('Выбор окна игры') : kText('Выбор источника захвата'), width: 720, height: 530, minWidth: 560, minHeight: 390,
         backgroundColor: nativeTheme.shouldUseDarkColors ? '#202129' : '#fbfafd',
         autoHideMenuBar: true,
         webPreferences: {
@@ -103,7 +104,7 @@ export function configureCapturePicker(session, origin, allowed, parent) {
       picker.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       picker.once('closed', finish);
       picker.once('ready-to-show', () => picker.show());
-      await picker.loadFile(file('./picker.html'));
+      await picker.loadFile(file('./picker.html'),{query:{lang:language()}});
     })().catch(() => {
       if (selection.window && !selection.window.isDestroyed()) selection.window.destroy();
       finish();

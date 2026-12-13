@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { engineConfig } from './recording.js';
 
 const maxBytes = 96 * 1024 * 1024;
@@ -7,7 +8,7 @@ const mimeType = 'video/webm;codecs=vp8,opus';
 export class ReplayBuffer {
   async start(seconds, media, sources, draw, notify) {
     if (this.active) return;
-    if (!MediaRecorder.isTypeSupported(mimeType)) throw Error('Буфер повтора недоступен в этой сборке.');
+    if (!MediaRecorder.isTypeSupported(mimeType)) throw Error(kText('Буфер повтора недоступен в этой сборке.'));
     await media.audio();
     if (this.active) return;
     const canvas = document.createElement('canvas');
@@ -36,7 +37,7 @@ export class ReplayBuffer {
       const done = new Promise(resolve => { finish = resolve; });
       current = { recorder, done };
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      recorder.onerror = () => { finish(); notify('Буфер повтора остановлен из-за ошибки захвата.', true); };
+      recorder.onerror = () => { finish(); notify(kText('Буфер повтора остановлен из-за ошибки захвата.'), true); };
       recorder.onstop = () => {
         const end = performance.now();
         const data = new Blob(chunks);
@@ -66,14 +67,14 @@ export class ReplayBuffer {
         rotate();
       },
       async save(directory) {
-        if (writing) throw Error('Предыдущий повтор ещё сохраняется.');
+        if (writing) throw Error(kText('Предыдущий повтор ещё сохраняется.'));
         writing = true;
         try {
           await new Promise(resolve => setTimeout(resolve, 180));
           const done = current.done;
           rotate();
           await done;
-          if (!segments.length) throw Error('Буфер ещё пуст. Подождите несколько секунд.');
+          if (!segments.length) throw Error(kText('Буфер ещё пуст. Подождите несколько секунд.'));
           const parts = [...segments];
           const buffer = parts.flatMap(({ data, duration }) => {
             const header = new Uint8Array(8);
@@ -87,7 +88,7 @@ export class ReplayBuffer {
             'X-Workbench-Token': token, 'X-Replay-Directory': encodeURIComponent(directory), 'X-Replay-Seconds': String(seconds),
           }, body: new Blob(buffer) });
           const result = await response.json();
-          if (!response.ok) throw Error(result.error);
+          if (!response.ok) throw Error(kText(result.error));
           return result;
         } finally { writing = false; }
       },

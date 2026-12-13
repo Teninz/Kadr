@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { recordingApi } from './recording.js';
 import { validTwitchClientId } from './stream-config.js';
 import { legalButton, readDocument } from './privacy.js';
@@ -22,12 +23,12 @@ export function twitchSettings(profile, { node, field, control, button, note, on
     try {
       if (window.kadrDesktop) await window.kadrDesktop.openTwitchPage(page, code);
       else window.open(urls[page] + (code ? '?public=true&device-code=' + encodeURIComponent(code) : ''), '_blank', 'noopener,noreferrer');
-    } catch { feedback.textContent = 'Не удалось открыть браузер.'; }
+    } catch { feedback.textContent = kText('Не удалось открыть браузер.'); }
   }
 
   function permissionsNotice() {
-    const notice = note('Twitch запросит доступ к ключу эфира, изменению данных канала, чтению и отправке сообщений, удалению сообщений и управлению блокировками. ');
-    notice.append(legalButton('Как используются данные', () => readDocument()));
+    const notice = note(kText('Twitch запросит доступ к ключу эфира, изменению данных канала, чтению и отправке сообщений, удалению сообщений и управлению блокировками. '));
+    notice.append(legalButton(kText('Как используются данные'), () => readDocument()));
     return notice;
   }
 
@@ -35,34 +36,34 @@ export function twitchSettings(profile, { node, field, control, button, note, on
     if (state.pending) {
       const { code, nextAt, expiresAt } = state.pending;
       const actions = node('div', 'stream-key-actions');
-      actions.append(button('Открыть Twitch', () => void openPage('activate', code)), button('Отменить привязку', () => void command('cancel')));
-      panel.replaceChildren(note('Подтвердите доступ в браузере. Если Twitch запросит код, введите его на twitch.tv/activate.'), node('kbd', 'twitch-code', code), actions, feedback);
-      feedback.textContent = 'Ожидаю подтверждения в браузере…';
+      actions.append(button(kText('Открыть Twitch'), () => void openPage('activate', code)), button(kText('Отменить привязку'), () => void command('cancel')));
+      panel.replaceChildren(note(kText('Подтвердите доступ в браузере. Если Twitch запросит код, введите его на twitch.tv/activate.')), node('kbd', 'twitch-code', code), actions, feedback);
+      feedback.textContent = kText('Ожидаю подтверждения в браузере…');
       timer = setTimeout(() => {
         if (panel.isConnected && !panel.hidden) void command('poll');
       }, Math.max(350, Math.min(nextAt, expiresAt) - Date.now() + 100));
       return;
     }
     if (state.login) {
-      const permissions = state.needsPermissions ? [button('Обновить разрешения Twitch',
+      const permissions = state.needsPermissions ? [button(kText('Обновить разрешения Twitch'),
         () => void command('device', { clientId: state.clientId }))] : [];
       const actions = node('div', 'stream-actions');
-      if (state.broadcastAccess !== false && onEdit) actions.append(button('Название и категория', onEdit));
-      actions.append(...permissions, button('Отвязать аккаунт', () => void command('unlink')));
+      if (state.broadcastAccess !== false && onEdit) actions.append(button(kText('Название и категория'), onEdit));
+      actions.append(...permissions, button(kText('Отвязать аккаунт'), () => void command('unlink')));
       panel.replaceChildren(node('strong', '', `Twitch · @${state.login}`), ...(permissions.length ? [permissionsNotice()] : []), actions, feedback);
-      feedback.textContent = state.needsPermissions ? 'Подтвердите доступ к параметрам эфира и чату.'
-        : 'Доступны управление эфиром, чат и автоматическое получение ключа.';
+      feedback.textContent = state.needsPermissions ? kText('Подтвердите доступ к параметрам эфира и чату.')
+        : kText('Доступны управление эфиром, чат и автоматическое получение ключа.');
       return;
     }
     const begin = () => {
       const clientId = state.configured ? '' : twitchClientId(profile.clientId);
       if (clientId === null) {
-        feedback.textContent = 'Проверьте Client ID или очистите поле для входа через KADR Studio.';
+        feedback.textContent = kText('Проверьте Client ID или очистите поле для входа через KADR Studio.');
         return;
       }
       void command('device', { clientId });
     };
-    const link = button('Привязать учётную запись Twitch', begin);
+    const link = button(kText('Привязать учётную запись Twitch'), begin);
     link.className = 'twitch-link';
     const fields = [];
     if (!state.configured) {
@@ -72,19 +73,19 @@ export function twitchSettings(profile, { node, field, control, button, note, on
       const id = control('text', current, value => { profile.clientId = value.trim(); });
       id.maxLength = 80;
       id.spellcheck = false;
-      id.placeholder = 'KADR Studio · по умолчанию';
+      id.placeholder = kText('KADR Studio · по умолчанию');
       id.autocomplete = 'off';
       id.onkeydown = event => {
         if (event.key === 'Enter') { event.preventDefault(); if (!link.disabled) begin(); }
       };
-      custom.append(node('summary','','Свой Client ID'), field('Client ID публичного приложения Twitch', id),
-        note('Оставьте поле пустым для KADR Studio. Не вводите секрет или ключ эфира.'),
-        button('Консоль Twitch', () => void openPage('console')));
+      custom.append(node('summary','',kText('Свой Client ID')), field(kText('Client ID публичного приложения Twitch'), id),
+        note(kText('Оставьте поле пустым для KADR Studio. Не вводите секрет или ключ эфира.')),
+        button(kText('Консоль Twitch'), () => void openPage('console')));
       fields.push(custom);
     }
     panel.replaceChildren(permissionsNotice(), link, ...fields, feedback);
-    feedback.textContent = state.revoked === false ? 'Привязка удалена на этом компьютере. Разрешение в Twitch можно отозвать в настройках аккаунта.'
-      : state.configured ? 'Используется Client ID из окружения приложения.' : 'Вход подтверждается на сайте Twitch. Сохранённый ключ останется доступен.';
+    feedback.textContent = state.revoked === false ? kText('Привязка удалена на этом компьютере. Разрешение в Twitch можно отозвать в настройках аккаунта.')
+      : state.configured ? kText('Используется Client ID из окружения приложения.') : kText('Вход подтверждается на сайте Twitch. Сохранённый ключ останется доступен.');
   }
 
   async function command(action = 'status', json = {}) {
@@ -92,7 +93,7 @@ export function twitchSettings(profile, { node, field, control, button, note, on
     const check = ++revision;
     if (action !== 'poll') {
       panel.querySelectorAll('button,input').forEach(item => { item.disabled = true; });
-      feedback.textContent = 'Подключаюсь к Twitch…';
+      feedback.textContent = kText('Подключаюсь к Twitch…');
     }
     try {
       const result = await recordingApi(`twitch/${action}`, action === 'status' ? {} : { json });
@@ -108,7 +109,7 @@ export function twitchSettings(profile, { node, field, control, button, note, on
       if (check !== revision) return;
       panel.querySelectorAll('button,input').forEach(item => { item.disabled = false; });
       if (action === 'poll' || action === 'status') {
-        const retry = button('Проверить привязку', () => void command('status'));
+        const retry = button(kText('Проверить привязку'), () => void command('status'));
         panel.replaceChildren(retry, feedback);
       }
       feedback.textContent = error.message;

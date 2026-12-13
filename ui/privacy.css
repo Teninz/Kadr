@@ -8,6 +8,8 @@
   font: 14px/1.5 "Segoe UI", sans-serif;
 }
 #welcome { width: min(568px, calc(100vw - 32px)); }
+#welcome-language { width: auto; min-width: 118px; max-width: 42%; }
+.document-locale { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 #welcome::backdrop { background: var(--workspace); }
 .welcome-brand, .welcome-actions, .legal-toolbar, .legal-nav {
   display: flex;

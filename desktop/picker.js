@@ -1,3 +1,6 @@
+import { kText, kFmt, translateMarkup } from '../ui/i18n.js';
+translateMarkup(document.body);
+document.title=kText(document.title);
 const list = document.getElementById('capture-list');
 const confirm = document.getElementById('confirm');
 const buttons = [...document.querySelectorAll('#types button')];
@@ -14,7 +17,7 @@ function show(type) {
     button.type = 'button';
     button.className = 'source';
     button.setAttribute('aria-pressed', 'false');
-    const label = type === 'screen:' ? `Экран ${index + 1}` : source.name;
+    const label = type === 'screen:' ? kFmt`Экран ${index + 1}` : source.name;
     const preview = document.createElement(source.thumbnail ? 'img' : 'div');
     preview.className = 'thumbnail';
     if (source.thumbnail) {
@@ -42,7 +45,7 @@ function show(type) {
   if (!entries.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
-    empty.textContent = type === 'screen:' ? 'Доступных экранов нет.' : 'Доступных окон нет.';
+    empty.textContent = type === 'screen:' ? kText('Доступных экранов нет.') : kText('Доступных окон нет.');
     list.append(empty);
   }
 }
@@ -59,7 +62,7 @@ window.capturePicker.list().then(response => {
   document.getElementById('audio-option').hidden = !data?.audio;
   if (data?.game) {
     document.getElementById('types').hidden = true;
-    document.querySelector('h1').textContent = data.fullscreen ? 'Выберите монитор с игрой' : 'Выберите окно игры';
+    document.querySelector('h1').textContent = data.fullscreen ? kText('Выберите монитор с игрой') : kText('Выберите окно игры');
   }
   show(data?.game && !data.fullscreen ? 'window:' : 'screen:');
 });

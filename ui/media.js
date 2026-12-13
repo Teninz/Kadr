@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { releaseAudioFilters, updateAudioFilters } from './obs-filter-runtime.js';
 const audioTypes = new Set(['microphone', 'system']);
 const displayTypes = new Set(['display', 'game', 'system']);
@@ -34,7 +35,7 @@ export async function storeImport(entries, backup) {
     await new Promise((resolve, reject) => {
       const tx = database.transaction('files', 'readwrite');
       tx.oncomplete = resolve;
-      tx.onabort = () => reject(tx.error ?? Error('Не удалось сохранить импорт.'));
+      tx.onabort = () => reject(tx.error ?? Error(kText('Не удалось сохранить импорт.')));
       const store = tx.objectStore('files');
       try {
         store.put(backup, ['collection-before-import']);
@@ -88,7 +89,7 @@ export class MediaSources {
         const surface = source.gameMode === 'fullscreen' ? 'monitor' : 'window';
         if (desktopSource) {
           const ready = await window.kadrDesktop?.prepareCatalogCapture(desktopSource.kind, desktopSource.id);
-          if (!ready) throw Error('Обновите список экранов и окон, затем выберите источник.');
+          if (!ready) throw Error(kText('Обновите список экранов и окон, затем выберите источник.'));
           resource.captureLabel = desktopSource.name;
         } else if (source.type === 'game') await window.kadrDesktop?.prepareGameCapture(source.captureLabel, source.gameMode);
         resource.stream = await navigator.mediaDevices.getDisplayMedia({
@@ -102,13 +103,13 @@ export class MediaSources {
         });
         if (source.type === 'game') {
           if (resource.stream.getVideoTracks()[0]?.getSettings().displaySurface !== surface) {
-            throw Error(`Для источника «Игра» выберите ${surface === 'monitor' ? 'монитор с полноэкранной игрой' : 'отдельное окно'}.`);
+            throw Error(kFmt`Для источника «Игра» выберите ${surface === 'monitor' ? kText('монитор с полноэкранной игрой') : kText('отдельное окно')}.`);
           }
           if (!desktopSource) resource.captureLabel = await window.kadrDesktop?.gameWindow();
         }
         if (source.type === 'system' && !resource.stream.getAudioTracks().length) {
           for (const track of resource.stream.getTracks()) track.stop();
-          throw Error('Включите передачу системного звука в окне выбора источника.');
+          throw Error(kText('Включите передачу системного звука в окне выбора источника.'));
         }
         if (source.type === 'system') {
           for (const track of resource.stream.getVideoTracks()) track.enabled = false;
@@ -116,7 +117,7 @@ export class MediaSources {
       }
       if (source.type === 'browser' || source.type === 'obs-plugin' || game) {
         const desktop = window.kadrDesktop;
-        if (!desktop) throw Error('Этот источник доступен в приложении «Кадр» для Windows.');
+        if (!desktop) throw Error(kText('Этот источник доступен в приложении «Кадр» для Windows.'));
         const native = game || source.type === 'obs-plugin';
         const handle = crypto.randomUUID();
         let closed = false;
@@ -129,9 +130,9 @@ export class MediaSources {
           else desktop.closeWidget(handle);
         };
         if (game) {
-          if (!source.gameTarget) throw Error('Выберите запущенную игру в свойствах источника.');
+          if (!source.gameTarget) throw Error(kText('Выберите запущенную игру в свойствах источника.'));
           if (!preview && !(await desktop.directGames()).some(x => x.id === source.gameTarget))
-            throw Error('Игра не найдена. Откройте её и выберите окно в свойствах источника.');
+            throw Error(kText('Игра не найдена. Откройте её и выберите окно в свойствах источника.'));
           await desktop.openObsSource(handle,{plugin:'builtin-game',source:'game_capture',sourceId:source.id,name:source.name,
             settings:JSON.stringify({window:source.gameTarget,capture_cursor:source.gameCursor !== false}),width:1920,height:1080});
         } else if (native) {
@@ -205,7 +206,7 @@ export class MediaSources {
       }
       if (source.type === 'image' || source.type === 'media') {
         const file = previewFile ?? await asset('get', source.assetId);
-        if (!file) throw Error('Файл источника отсутствует. Выберите его в свойствах.');
+        if (!file) throw Error(kText('Файл источника отсутствует. Выберите его в свойствах.'));
         resource.url = URL.createObjectURL(file);
         if (source.type === 'image') {
           resource.element = new Image();
@@ -222,7 +223,7 @@ export class MediaSources {
         }
       }
       if (this.#connections.get(source.id) !== connection) {
-        throw new DOMException('Подключение источника было отменено.', 'AbortError');
+        throw new DOMException(kText('Подключение источника было отменено.'), 'AbortError');
       }
       if (preview && resource.input) {
         const analyser = this.context.createAnalyser();

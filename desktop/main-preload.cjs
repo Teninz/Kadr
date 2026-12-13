@@ -8,6 +8,8 @@ window.addEventListener('message', event => {
 });
 
 contextBridge.exposeInMainWorld('kadrDesktop', {
+  setLanguage: value => ipcRenderer.send('kadr:language',value),
+  reloadStudio: () => ipcRenderer.send('kadr:reload-studio'),
   updates: action => ipcRenderer.invoke('kadr:updates', action),
   onUpdateProgress: callback => ipcRenderer.on('kadr:update-progress', (_, progress) => callback(progress)),
   audioApps: () => ipcRenderer.invoke('kadr:audio-apps'),

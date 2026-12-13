@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { recordingApi } from './recording.js';
 import { twitchBroadcastForm } from './twitch-broadcast.js';
 
@@ -17,12 +18,12 @@ export function setupBroadcastDock(panel, { layout, provider, node, field, chang
   function mount(focus) {
     const header = node('div','broadcast-account');
     const account = node('strong','', '@' + login);
-    account.title = 'Привязанный канал Twitch · @' + login;
-    const refresh = button('Обновить', () => {
-      if (current.dirty() && !window.confirm('Загрузить данные канала заново? Несохранённые изменения в панели будут потеряны.')) return;
+    account.title = kText('Привязанный канал Twitch · @') + login;
+    const refresh = button(kText('Обновить'), () => {
+      if (current.dirty() && !window.confirm(kText('Загрузить данные канала заново? Несохранённые изменения в панели будут потеряны.'))) return;
       mount(false);
     });
-    refresh.title = 'Загрузить данные из Twitch';
+    refresh.title = kText('Загрузить данные из Twitch');
     refresh.disabled = true;
     header.append(account,refresh);
     const footer = node('div','broadcast-save');
@@ -35,16 +36,16 @@ export function setupBroadcastDock(panel, { layout, provider, node, field, chang
     function edited() {
       const dirty = current.dirty();
       save.disabled = !dirty || current.saving();
-      state(dirty ? 'Есть несохранённые изменения' : '', dirty ? 'draft' : '');
+      state(dirty ? kText('Есть несохранённые изменения') : '', dirty ? 'draft' : '');
     }
     const current = twitchBroadcastForm({node,field,button,docked:true,onChange:edited});
     editor = current;
-    const save = button('Сохранить в Twitch', async () => {
+    const save = button(kText('Сохранить в Twitch'), async () => {
       save.disabled = refresh.disabled = true;
-      state('Сохраняю…');
+      state(kText('Сохраняю…'));
       try {
         await current.save();
-        state('Сохранено в Twitch','saved');
+        state(kText('Сохранено в Twitch'),'saved');
       } catch (error) {
         state(error.message,'error');
       } finally {
@@ -54,7 +55,7 @@ export function setupBroadcastDock(panel, { layout, provider, node, field, chang
     });
     save.disabled = true;
     save.className = 'primary';
-    save.title = 'Сохранить изменения · Ctrl+Enter';
+    save.title = kText('Сохранить изменения · Ctrl+Enter');
     footer.append(hint,save);
     current.form.onkeydown = event => {
       if (event.ctrlKey && event.key === 'Enter' && !event.defaultPrevented) {
@@ -66,7 +67,7 @@ export function setupBroadcastDock(panel, { layout, provider, node, field, chang
     void current.ready.then(ok => {
       if (editor !== current) return;
       refresh.disabled = false;
-      if (!ok) refresh.textContent = 'Повторить';
+      if (!ok) refresh.textContent = kText('Повторить');
       else if (focus && !document.querySelector('dialog[open]')) current.focus();
     });
   }
@@ -94,7 +95,7 @@ export function setupBroadcastDock(panel, { layout, provider, node, field, chang
       if (check === revision) display(account);
     } catch (error) {
       if (check !== revision || !layout.hasBroadcast() || editor) return;
-      panel.replaceChildren(node('p','settings-note',error.message),button('Повторить',sync));
+      panel.replaceChildren(node('p','settings-note',error.message),button(kText('Повторить'),sync));
     }
   }
 

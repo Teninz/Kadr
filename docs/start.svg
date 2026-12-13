@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="208" height="48" viewBox="0 0 208 48" role="img" aria-label="Первая запись">
+  <rect x=".5" y=".5" width="207" height="47" rx="9" fill="#2a2b3f" stroke="#8582bf"/>
+  <path d="M34 24a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" fill="#ff737f" stroke="#ff737f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="49" y="30" fill="#fcfaff" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="bold">Первая запись</text>
+</svg>

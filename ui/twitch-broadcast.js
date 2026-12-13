@@ -1,27 +1,28 @@
+import { kText } from './i18n.js';
 import { recordingApi } from './recording.js';
 
 const classifications = [
-  ['DebatedSocialIssuesAndPolitics', 'Политика и спорные социальные темы'],
-  ['DrugsIntoxication', 'Наркотики и опьянение'],
-  ['SexualThemes', 'Темы сексуального характера'],
-  ['ViolentGraphic', 'Графическое насилие'],
-  ['Gambling', 'Азартные игры'],
-  ['ProfanityVulgarity', 'Ненормативная лексика'],
+  ['DebatedSocialIssuesAndPolitics', kText('Политика и спорные социальные темы')],
+  ['DrugsIntoxication', kText('Наркотики и опьянение')],
+  ['SexualThemes', kText('Темы сексуального характера')],
+  ['ViolentGraphic', kText('Графическое насилие')],
+  ['Gambling', kText('Азартные игры')],
+  ['ProfanityVulgarity', kText('Ненормативная лексика')],
 ];
 
 export function twitchBroadcastForm({ node, field, button, docked = false, onChange = () => {} }) {
   const form = node('section', 'twitch-broadcast');
-  const status = node('p', 'settings-note', 'Загружаю сведения о канале Twitch…');
+  const status = node('p', 'settings-note', kText('Загружаю сведения о канале Twitch…'));
   status.setAttribute('role', 'status');
   const input = (maxLength, placeholder = '') => Object.assign(node('input'), { type: 'text', maxLength, placeholder });
-  const title = docked ? Object.assign(node('textarea'), { maxLength:140, rows:2, placeholder:'Название эфира' }) : input(140);
+  const title = docked ? Object.assign(node('textarea'), { maxLength:140, rows:2, placeholder:kText('Название эфира') }) : input(140);
   const language = node('select');
   const languages = new Intl.DisplayNames(['ru'], { type: 'language' });
   for (const code of ['ru', 'en', 'uk', 'de', 'fr', 'es', 'pt', 'it', 'pl', 'tr', 'ja', 'ko', 'zh', 'other']) {
-    language.add(new Option(code === 'other' ? 'Другой' : languages.of(code), code));
+    language.add(new Option(code === 'other' ? kText('Другой') : languages.of(code), code));
   }
-  const tags = input(275, 'Игры, Русский, Кооператив');
-  const query = input(80, docked ? 'Поиск…' : 'Игра или категория');
+  const tags = input(275, kText('Игры, Русский, Кооператив'));
+  const query = input(80, docked ? kText('Поиск…') : kText('Игра или категория'));
   const suggestions = node('div', 'twitch-category-results');
   const display = node('strong', 'twitch-current-category');
   const categoryInfo = node('div', 'stream-actions');
@@ -38,7 +39,7 @@ export function twitchBroadcastForm({ node, field, button, docked = false, onCha
     clearTimeout(searchTimer);
     query.value = '';
     category = { id, name };
-    display.textContent = name || 'Категория не выбрана';
+    display.textContent = name || kText('Категория не выбрана');
     suggestions.replaceChildren();
     searchNumber++;
     if (loaded) onChange();
@@ -49,19 +50,19 @@ export function twitchBroadcastForm({ node, field, button, docked = false, onCha
     if (!form.isConnected || (!docked && !form.closest('dialog[open]'))) return;
     const value = query.value.trim();
     const latest = ++searchNumber;
-    if (value.length < 2) { suggestions.replaceChildren(node('p', 'settings-note', 'Введите хотя бы два символа.')); return; }
-    suggestions.replaceChildren(node('p', 'settings-note', 'Ищу категории…'));
+    if (value.length < 2) { suggestions.replaceChildren(node('p', 'settings-note', kText('Введите хотя бы два символа.'))); return; }
+    suggestions.replaceChildren(node('p', 'settings-note', kText('Ищу категории…')));
     try {
       const results = await recordingApi('twitch/categories', { json: { query: value } });
       if (latest !== searchNumber || !form.isConnected) return;
       suggestions.replaceChildren(...results.map(({ id, name }) => button(name, () => { pick(id, name); query.value = ''; })));
-      if (!results.length) suggestions.append(node('p', 'settings-note', 'Категории не найдены.'));
+      if (!results.length) suggestions.append(node('p', 'settings-note', kText('Категории не найдены.')));
     } catch (error) {
       if (latest === searchNumber) suggestions.replaceChildren(node('p', 'settings-note', error.message));
     }
   }
 
-  query.setAttribute('aria-label', 'Поиск категории Twitch');
+  query.setAttribute('aria-label', kText('Поиск категории Twitch'));
   query.oninput = () => {
     clearTimeout(searchTimer);
     searchNumber++;
@@ -69,12 +70,12 @@ export function twitchBroadcastForm({ node, field, button, docked = false, onCha
     if (query.value.trim().length >= 2) searchTimer = setTimeout(search, 320);
   };
   query.onkeydown = event => { if (event.key === 'Enter' && !event.ctrlKey) { event.preventDefault(); void search(); } };
-  searchRow.append(query, button('Найти', search));
-  categoryInfo.append(display, button('Убрать', () => pick('', '')));
+  searchRow.append(query, button(kText('Найти'), search));
+  categoryInfo.append(display, button(kText('Убрать'), () => pick('', '')));
   const categorySection = node('div', 'twitch-category');
-  categorySection.append(node('strong', '', 'Категория'), categoryInfo, searchRow, suggestions);
+  categorySection.append(node('strong', '', kText('Категория')), categoryInfo, searchRow, suggestions);
   const content = node('details', 'twitch-classifications');
-  content.append(node('summary', '', 'Маркировки контента'));
+  content.append(node('summary', '', kText('Маркировки контента')));
   const flag = () => Object.assign(node('input'), { type: 'checkbox' });
   const branded = flag();
   const fields = classifications.map(([id, label]) => {
@@ -82,11 +83,11 @@ export function twitchBroadcastForm({ node, field, button, docked = false, onCha
     content.append(field(label, check));
     return [id, check];
   });
-  content.append(field('Брендированный контент', branded));
+  content.append(field(kText('Брендированный контент'), branded));
   const controls = node('fieldset', 'twitch-broadcast-fields');
   controls.disabled = true;
-  controls.append(field('Название эфира', title), categorySection, field('Язык эфира', language),
-    field('Теги через запятую', tags), content);
+  controls.append(field(kText('Название эфира'), title), categorySection, field(kText('Язык эфира'), language),
+    field(kText('Теги через запятую'), tags), content);
   form.append(status, controls);
   controls.addEventListener('input', onChange);
   controls.addEventListener('change', onChange);
@@ -104,7 +105,7 @@ export function twitchBroadcastForm({ node, field, button, docked = false, onCha
     original = values();
     loaded = true;
     status.hidden = docked;
-    status.textContent = docked ? '' : 'Выберите категорию из результатов поиска. Изменения вступят в силу после сохранения.';
+    status.textContent = docked ? '' : kText('Выберите категорию из результатов поиска. Изменения вступят в силу после сохранения.');
     return true;
   }, error => { status.textContent = error.message; return false; });
 
@@ -125,13 +126,13 @@ export function twitchBroadcastForm({ node, field, button, docked = false, onCha
     saving: () => saving,
     focus: () => title.focus(),
     async save() {
-      if (saving) throw Error('Сохранение уже выполняется.');
+      if (saving) throw Error(kText('Сохранение уже выполняется.'));
       if (!loaded) throw Error(status.textContent);
-      if (query.value.trim()) throw Error('Выберите категорию из списка или очистите строку поиска.');
+      if (query.value.trim()) throw Error(kText('Выберите категорию из списка или очистите строку поиска.'));
       const current = values();
       const changes = diff(current);
-      if (!Object.keys(changes).length) throw Error('Вы пока ничего не изменили.');
-      if ('title' in changes && !changes.title) throw Error('Введите название эфира.');
+      if (!Object.keys(changes).length) throw Error(kText('Вы пока ничего не изменили.'));
+      if ('title' in changes && !changes.title) throw Error(kText('Введите название эфира.'));
       saving = controls.disabled = true;
       try {
         await recordingApi('twitch/channel', { json: { ...changes, channelId } });

@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { fonts, layouts, ranges, readAppearance, readLibrary, section, themes } from './chat-themes.js';
 export { readAppearance };
 const storageKey = 'kadr-chat-appearance';
@@ -26,7 +27,7 @@ export function stylePanel(panel, style) {
 
 export function clockLabel(value) {
   const date = new Date(value);
-  return value && Number.isFinite(date.valueOf()) ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+  return value && Number.isFinite(date.valueOf()) ? date.toLocaleTimeString(globalThis.document?.documentElement?.lang || 'ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
 }
 
 const segmenter = new Intl.Segmenter('ru', { granularity: 'grapheme' });
@@ -123,12 +124,12 @@ export function paintOverlay(canvas, messages, style, runsFor) {
 }
 
 const sample = [
-  { user: 'Марина', text: 'Всем привет! Как слышно?', at: '20:42', color: '#bd81ea' },
-  { user: 'PixelFox', text: 'Отлично. Ждём начала игры!', at: '20:43', color: '#399f87' },
-  { user: 'Илья', text: 'Сегодня будем играть с подписчиками?', at: '20:44', color: '#d38a46' },
-  { user: 'Nord', text: 'Я в команде ✨', at: '20:45', color: '#658ade' },
-  { user: 'Лиса', text: 'Классный новый фон!', at: '20:46', color: '#e48093' },
-  { user: 'Марина', text: 'Подскажите, как попасть в лобби?', at: '20:47', color: '#bd81ea' },
+  { user: kText('Марина'), text: kText('Всем привет! Как слышно?'), at: '20:42', color: '#bd81ea' },
+  { user: 'PixelFox', text: kText('Отлично. Ждём начала игры!'), at: '20:43', color: '#399f87' },
+  { user: kText('Илья'), text: kText('Сегодня будем играть с подписчиками?'), at: '20:44', color: '#d38a46' },
+  { user: 'Nord', text: kText('Я в команде ✨'), at: '20:45', color: '#658ade' },
+  { user: kText('Лиса'), text: kText('Классный новый фон!'), at: '20:46', color: '#e48093' },
+  { user: kText('Марина'), text: kText('Подскажите, как попасть в лобби?'), at: '20:47', color: '#bd81ea' },
 ];
 const make = (tag, text = '', className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
 const button = (text, onclick) => Object.assign(make('button', text), { type: 'button', onclick });
@@ -140,7 +141,7 @@ export function chatAppearanceEditor(initial, target = 'panel') {
   const editor = make('section', '', 'chat-editor');
   const toolbar = make('div', '', 'chat-editor-top');
   const tabs = make('div', '', 'chat-editor-tabs');
-  for (const [value, title] of [['panel', 'Панель'], ['overlay', 'На холсте']]) {
+  for (const [value, title] of [['panel', kText('Панель')], ['overlay', kText('На холсте')]]) {
     const tab = button(title, () => { view = value; render(); });
     tab.dataset.view = value;
     tabs.append(tab);
@@ -151,13 +152,13 @@ export function chatAppearanceEditor(initial, target = 'panel') {
   const cards = make('div', '', 'chat-cards');
   const libraryList = make('div', '', 'chat-library');
   const name = make('input');
-  name.placeholder = 'Название стиля';
+  name.placeholder = kText('Название стиля');
   name.setAttribute('aria-label', name.placeholder);
   name.maxLength = 40;
   name.onkeydown = event => {
     if (event.key === 'Enter') { event.preventDefault(); save.click(); }
   };
-  const save = button('Сохранить', () => {
+  const save = button(kText('Сохранить'), () => {
     const label = name.value.trim();
     const item = { label, view, style: section(style, view) };
     const index = library.findIndex(entry => entry.view === view && entry.label === label);
@@ -174,21 +175,21 @@ export function chatAppearanceEditor(initial, target = 'panel') {
     const label = name.value.trim();
     const exists = library.some(entry => entry.view === view && entry.label === label);
     save.disabled = !label || (!exists && library.length >= 100);
-    save.textContent = exists ? 'Обновить' : 'Сохранить';
-    save.title = library.length >= 100 && !exists ? 'Сохранено 100 стилей. Удалите один или обновите существующий.' : 'Сохранится после нажатия «Применить»';
+    save.textContent = exists ? kText('Обновить') : kText('Сохранить');
+    save.title = library.length >= 100 && !exists ? kText('Сохранено 100 стилей. Удалите один или обновите существующий.') : kText('Сохранится после нажатия «Применить»');
   }
   name.oninput = checkName;
-  gallery.append(make('strong', 'Готовые стили'), cards, make('strong', 'Мои стили'), saveRow, libraryList,
-    make('span', 'Стили сохранятся после нажатия «Применить».', 'settings-note'));
+  gallery.append(make('strong', kText('Готовые стили')), cards, make('strong', kText('Мои стили')), saveRow, libraryList,
+    make('span', kText('Стили сохранятся после нажатия «Применить».'), 'settings-note'));
   const controls = make('div', '', 'chat-editor-fields');
   const preview = make('div', '', 'chat-editor-preview');
   const heading = make('div', '', 'chat-preview-heading');
   const backdrop = make('select');
-  backdrop.setAttribute('aria-label', 'Подложка предпросмотра');
-  for (const [value, label] of [['scene','Сумерки'], ['grid','Сетка'], ['light','Светлая'], ['dark','Тёмная']]) backdrop.add(new Option(label, value));
+  backdrop.setAttribute('aria-label', kText('Подложка предпросмотра'));
+  for (const [value, label] of [['scene',kText('Сумерки')], ['grid',kText('Сетка')], ['light',kText('Светлая')], ['dark',kText('Тёмная')]]) backdrop.add(new Option(label, value));
   const example = make('div');
   backdrop.onchange = () => { example.dataset.backdrop = backdrop.value; };
-  heading.append(make('strong', 'Предпросмотр'), backdrop);
+  heading.append(make('strong', kText('Предпросмотр')), backdrop);
   const hint = make('span', '', 'settings-note');
   preview.append(heading, example, hint);
   const body = make('div', '', 'chat-editor-body');
@@ -222,7 +223,7 @@ export function chatAppearanceEditor(initial, target = 'panel') {
       swatch.style.fontFamily = fonts[p.font];
       const user = make('b', 'Fox');
       user.style.color = p.name;
-      swatch.append(user, ' Привет!');
+      swatch.append(user, kText(' Привет!'));
       swatch.setAttribute('aria-hidden', 'true');
       tile.append(swatch, theme.label);
       choices.set(tile, theme[view]);
@@ -238,7 +239,7 @@ export function chatAppearanceEditor(initial, target = 'panel') {
         if (name.value === item.label) name.value = '';
         renderLibrary();
       });
-      remove.title = 'Удалить стиль «' + item.label + '»';
+      remove.title = kText('Удалить стиль «') + item.label + '»';
       remove.setAttribute('aria-label', remove.title);
       choices.set(load, item.style);
       row.append(load, remove);
@@ -312,54 +313,54 @@ export function chatAppearanceEditor(initial, target = 'panel') {
     const toggle = (title, key) => field(title, key, 'checkbox');
     const color = (title, key) => field(title, key, 'color');
     if (view === 'panel') {
-      group('Встроенный чат');
-      field('Сообщения', 'panelLayout', layouts);
-      field('Шрифт', 'panelFont', fonts);
-      slider('Размер текста', 'panelSize');
-      slider('Отступ внутри', 'spacing');
-      slider('Интервал', 'panelGap');
-      slider('Скругление', 'panelRadius');
-      toggle('Время отправки', 'times');
-      toggle('Имя над сообщением', 'panelStack');
-      toggle('Цвета пользователей', 'originalNames');
-      group('Палитра');
-      toggle('Свои цвета', 'panelCustom');
-      color('Текст', 'panelText');
-      color('Имена', 'panelName');
-      color('Фон', 'panelBackground');
-      color('Акцент', 'panelAccent');
-      group('Панель и страница площадки');
-      field('Тема', 'panelTheme', { system: 'Как в Кадре', dark: 'Тёмная', light: 'Светлая' });
-      slider('Масштаб страницы', 'zoom', '%');
+      group(kText('Встроенный чат'));
+      field(kText('Сообщения'), 'panelLayout', layouts);
+      field(kText('Шрифт'), 'panelFont', fonts);
+      slider(kText('Размер текста'), 'panelSize');
+      slider(kText('Отступ внутри'), 'spacing');
+      slider(kText('Интервал'), 'panelGap');
+      slider(kText('Скругление'), 'panelRadius');
+      toggle(kText('Время отправки'), 'times');
+      toggle(kText('Имя над сообщением'), 'panelStack');
+      toggle(kText('Цвета пользователей'), 'originalNames');
+      group(kText('Палитра'));
+      toggle(kText('Свои цвета'), 'panelCustom');
+      color(kText('Текст'), 'panelText');
+      color(kText('Имена'), 'panelName');
+      color(kText('Фон'), 'panelBackground');
+      color(kText('Акцент'), 'panelAccent');
+      group(kText('Панель и страница площадки'));
+      field(kText('Тема'), 'panelTheme', { system: kText('Как в Кадре'), dark: kText('Тёмная'), light: kText('Светлая') });
+      slider(kText('Масштаб страницы'), 'zoom', '%');
     } else {
-      group('Сообщения');
-      field('Оформление', 'layout', layouts);
-      slider('Лимит сообщений', 'overlayCount');
-      slider('Отступ внутри', 'padding');
-      slider('Интервал', 'gap');
-      slider('Скругление', 'radius');
-      group('Текст');
-      field('Шрифт', 'font', fonts);
-      slider('Размер текста', 'overlaySize');
-      toggle('Полужирный', 'bold');
-      toggle('Тень текста', 'shadow');
-      toggle('Показывать имена', 'names');
-      toggle('Имя над сообщением', 'stack');
-      group('Палитра');
-      slider('Плотность фона', 'overlayOpacity', '%');
-      color('Фон', 'background');
-      color('Акцент', 'accent');
-      color('Текст', 'text');
-      color('Имена', 'name');
+      group(kText('Сообщения'));
+      field(kText('Оформление'), 'layout', layouts);
+      slider(kText('Лимит сообщений'), 'overlayCount');
+      slider(kText('Отступ внутри'), 'padding');
+      slider(kText('Интервал'), 'gap');
+      slider(kText('Скругление'), 'radius');
+      group(kText('Текст'));
+      field(kText('Шрифт'), 'font', fonts);
+      slider(kText('Размер текста'), 'overlaySize');
+      toggle(kText('Полужирный'), 'bold');
+      toggle(kText('Тень текста'), 'shadow');
+      toggle(kText('Показывать имена'), 'names');
+      toggle(kText('Имя над сообщением'), 'stack');
+      group(kText('Палитра'));
+      slider(kText('Плотность фона'), 'overlayOpacity', '%');
+      color(kText('Фон'), 'background');
+      color(kText('Акцент'), 'accent');
+      color(kText('Текст'), 'text');
+      color(kText('Имена'), 'name');
     }
     controls.scrollTop = 0;
   }
   function render() {
     const panel = view === 'panel';
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', tab.dataset.view === view);
-    note.textContent = panel ? 'Только для вас · панель оператора' : 'Для зрителей · источник «Чат Twitch»';
-    hint.textContent = panel ? 'Образец встроенного чата Twitch. Для страниц площадок доступны тема и масштаб.'
-      : 'Пример на тестовых сообщениях. Подложка видна только здесь.';
+    note.textContent = panel ? kText('Только для вас · панель оператора') : kText('Для зрителей · источник «Чат Twitch»');
+    hint.textContent = panel ? kText('Образец встроенного чата Twitch. Для страниц площадок доступны тема и масштаб.')
+      : kText('Пример на тестовых сообщениях. Подложка видна только здесь.');
     backdrop.hidden = panel;
     name.value = '';
     renderLibrary();

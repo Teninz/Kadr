@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { recordingApi } from './recording.js';
 
 const $ = id => document.getElementById(id);
@@ -10,10 +11,10 @@ function node(tag, text = '', className = '') {
 }
 
 export function folderButton(path) {
-  const button = node('button', 'Открыть папку');
+  const button = node('button', kText('Открыть папку'));
   button.onclick = async () => {
     try { await window.kadrDesktop.openRecordFolder(path); }
-    catch { button.textContent = 'Папка недоступна'; }
+    catch { button.textContent = kText('Папка недоступна'); }
   };
   return button;
 }
@@ -21,28 +22,28 @@ export function folderButton(path) {
 export let recovering = false;
 export async function showRecovery({ automatic, directory, idle, openDialog, message }) {
   if (recovering || !idle()) {
-    if (!automatic) message('Сначала завершите запись и трансляцию.', true);
+    if (!automatic) message(kText('Сначала завершите запись и трансляцию.'), true);
     return;
   }
   const pending = await recordingApi('unfinished', { json: {} });
   if (automatic && !pending.length) return;
   if ($('dialog').open || $('settings-dialog').open || !idle()) {
-    if (pending.length) message('Есть незавершённые записи. Откройте «Проект → Восстановить записи».', true);
+    if (pending.length) message(kText('Есть незавершённые записи. Откройте «Проект → Восстановить записи».'), true);
     return;
   }
   const list = node('div', '', 'recovery-list');
-  const info = node('p', 'Читаемые фрагменты будут собраны в новые MKV рядом с исходниками. Последние секунды могут быть потеряны. Исходные данные сохранятся.', 'settings-note');
-  const search = node('button', 'Найти в папке…');
+  const info = node('p', kText('Читаемые фрагменты будут собраны в новые MKV рядом с исходниками. Последние секунды могут быть потеряны. Исходные данные сохранятся.'), 'settings-note');
+  const search = node('button', kText('Найти в папке…'));
   search.hidden = !window.kadrDesktop;
   function display(entries) {
     list.replaceChildren();
-    if (!entries.length) list.append(node('p', 'Незавершённых записей не найдено. Для старых версий выберите папку записей или отдельного этапа.', 'settings-note'));
+    if (!entries.length) list.append(node('p', kText('Незавершённых записей не найдено. Для старых версий выберите папку записей или отдельного этапа.'), 'settings-note'));
     for (const entry of entries) {
       const card = node('section', '', 'recovery-entry');
       const actions = node('div', '', 'recovery-actions');
-      const restore = node('button', 'Восстановить');
-      const dismiss = node('button', 'Не напоминать');
-      dismiss.title = 'Фрагменты останутся в папке. Их можно будет найти вручную.';
+      const restore = node('button', kText('Восстановить'));
+      const dismiss = node('button', kText('Не напоминать'));
+      dismiss.title = kText('Фрагменты останутся в папке. Их можно будет найти вручную.');
       dismiss.onclick = async () => {
         dismiss.disabled = true;
         try {
@@ -58,13 +59,13 @@ export async function showRecovery({ automatic, directory, idle, openDialog, mes
       const report = node('div', '', 'recovery-report');
       report.setAttribute('role', 'status');
       card.append(node('strong', entry.title), node('span', entry.names.join(' · ')),
-        node('small', new Date(entry.date).toLocaleString('ru-RU') + ' · ' + entry.folder, 'settings-note'), actions, report);
+        node('small', new Date(entry.date).toLocaleString(globalThis.document?.documentElement?.lang || 'ru-RU') + ' · ' + entry.folder, 'settings-note'), actions, report);
       restore.onclick = async () => {
         if (recovering || search.disabled) return;
         const buttons = [...$('dialog').querySelectorAll('button:not(:disabled)')];
         for (const button of buttons) button.disabled = true;
         recovering = true;
-        report.textContent = 'Проверяю фрагменты и собираю файлы…';
+        report.textContent = kText('Проверяю фрагменты и собираю файлы…');
         try {
           const result = await recordingApi('recover', { json: { id: entry.id } });
           report.replaceChildren();
@@ -89,12 +90,12 @@ export async function showRecovery({ automatic, directory, idle, openDialog, mes
     try {
       const selected = await window.kadrDesktop.selectDirectory(directory);
       if (selected) {
-        search.textContent = 'Ищу фрагменты…';
+        search.textContent = kText('Ищу фрагменты…');
         display(await recordingApi('unfinished', { json: { directory: selected } }));
       }
     } catch (error) { info.textContent = error.message; }
-    finally { search.disabled = false; search.textContent = 'Найти в папке…'; }
+    finally { search.disabled = false; search.textContent = kText('Найти в папке…'); }
   };
   display(pending);
-  openDialog('Восстановить записи', [info, list, search], () => {}, 'Готово', true);
+  openDialog(kText('Восстановить записи'), [info, list, search], () => {}, kText('Готово'), true);
 }

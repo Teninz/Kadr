@@ -1,6 +1,7 @@
+import { kText } from './i18n.js';
 const node = (tag, cls, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-const sizeText = size => size < 1048576 ? Math.ceil(size / 1024) + ' КБ' :
-  (size / 1048576).toLocaleString('ru-RU', {maximumFractionDigits:1}) + ' МБ';
+const sizeText = size => size < 1048576 ? Math.ceil(size / 1024) + kText(' КБ') :
+  (size / 1048576).toLocaleString(globalThis.document?.documentElement?.lang || 'ru-RU', {maximumFractionDigits:1}) + kText(' МБ');
 const pref = 'kadr-check-updates';
 const automatic = () => localStorage.getItem(pref) !== 'off';
 
@@ -17,7 +18,7 @@ export function setupUpdates({ openDialog, closeDialog, busy, beforeRestart }) {
   const button = (text, run, cls = '') => Object.assign(node('button', cls, text), { type: 'button', onclick: run });
   const call = async action => {
     try { return await desktop.updates(action); }
-    catch { return {error:'Нет связи со службой обновлений. Перезапустите КАДР.'}; }
+    catch { return {error:kText('Нет связи со службой обновлений. Перезапустите КАДР.')}; }
   };
   desktop.onUpdateProgress(value => {
     if (state !== 'loading') return;
@@ -35,9 +36,9 @@ export function setupUpdates({ openDialog, closeDialog, busy, beforeRestart }) {
     const loading = state === 'loading';
     const blocked = busy();
     const titles = {
-      checking: 'Проверяем GitHub…', latest: 'Установлена последняя версия',
-      offer: 'Доступен КАДР ' + info.next, loading: 'Загрузка обновления',
-      ready: 'Обновление готово', installing: 'Подготовка к перезапуску…', error: 'Обновление недоступно',
+      checking: kText('Проверяем GitHub…'), latest: kText('Установлена последняя версия'),
+      offer: kText('Доступен КАДР ') + info.next, loading: kText('Загрузка обновления'),
+      ready: kText('Обновление готово'), installing: kText('Подготовка к перезапуску…'), error: kText('Обновление недоступно'),
     };
     const title = node('strong','update-title',titles[state]);
     title.setAttribute('role','status');
@@ -45,40 +46,40 @@ export function setupUpdates({ openDialog, closeDialog, busy, beforeRestart }) {
     const auto = node('label','checkbox');
     const toggle = Object.assign(node('input',''), {type:'checkbox', checked:automatic()});
     toggle.onchange = () => localStorage.setItem(pref, toggle.checked ? 'on' : 'off');
-    auto.append(toggle, 'Проверять обновления при запуске');
-    const link = button('Страница выпуска ↗', () => void call('page'), 'update-link');
+    auto.append(toggle, kText('Проверять обновления при запуске'));
+    const link = button(kText('Страница выпуска ↗'), () => void call('page'), 'update-link');
     const controls = node('div','update-options');
     controls.append(auto, link);
     panel.replaceChildren(title);
     if (info.next && state !== 'error') {
       const row = node('div','update-build');
       row.append(node('b','', info.version + '  →  ' + info.next),
-        node('span','',small ? 'Интерфейс' : 'Полная версия'), node('span','',sizeText(info.size)));
+        node('span','',small ? kText('Интерфейс') : kText('Полная версия')), node('span','',sizeText(info.size)));
       panel.append(row);
     }
-    text.textContent = state === 'error' ? failure : state === 'latest' ? 'КАДР ' + info.version + ' · Windows x64' :
-      state === 'checking' ? 'Ищем последнюю стабильную версию в Teninz/Kadr.' :
-      small ? 'Изменился только интерфейс. Пакет применится после перезапуска КАДР без переустановки.' :
-      'Обновление затрагивает компоненты приложения. Установщик заменит текущую версию и снова откроет КАДР. Профиль и сцены сохранятся.';
+    text.textContent = state === 'error' ? failure : state === 'latest' ? kText('КАДР ') + info.version + ' · Windows x64' :
+      state === 'checking' ? kText('Ищем последнюю стабильную версию в Teninz/Kadr.') :
+      small ? kText('Изменился только интерфейс. Пакет применится после перезапуска КАДР без переустановки.') :
+      kText('Обновление затрагивает компоненты приложения. Установщик заменит текущую версию и снова откроет КАДР. Профиль и сцены сохранятся.');
     panel.append(text);
     if (loading) {
       const row = node('div','update-progress');
       const bar = Object.assign(node('progress',''), { max:100, value:progress });
-      bar.setAttribute('aria-label','Загрузка обновления');
+      bar.setAttribute('aria-label',kText('Загрузка обновления'));
       row.append(bar, node('output','',progress + '%'));
       panel.append(row);
     }
     if (blocked && ['offer','ready'].includes(state))
-      panel.append(node('p','take-warning','Сначала завершите запись, эфир, буфер повтора и активные выходы. Дождитесь сохранения файлов.'));
-    if (state === 'ready') panel.append(node('span','settings-note','Подпись и контрольная сумма проверены.'));
+      panel.append(node('p','take-warning',kText('Сначала завершите запись, эфир, буфер повтора и активные выходы. Дождитесь сохранения файлов.')));
+    if (state === 'ready') panel.append(node('span','settings-note',kText('Подпись и контрольная сумма проверены.')));
     panel.append(controls);
-    const action = { offer:'Скачать', ready:small ? 'Перезапустить КАДР' : 'Установить и перезапустить',
-      error:'Повторить', latest:'Готово' }[state];
+    const action = { offer:kText('Скачать'), ready:small ? kText('Перезапустить КАДР') : kText('Установить и перезапустить'),
+      error:kText('Повторить'), latest:kText('Готово') }[state];
     ok.hidden = !action;
     ok.disabled = !action || (blocked && ['offer','ready'].includes(state));
     ok.textContent = action ?? '';
     cancel.hidden = state === 'latest' || installing;
-    cancel.textContent = loading ? 'Отменить загрузку' : state === 'offer' || state === 'ready' ? 'Позже' : 'Закрыть';
+    cancel.textContent = loading ? kText('Отменить загрузку') : state === 'offer' || state === 'ready' ? kText('Позже') : kText('Закрыть');
     closer.disabled = cancel.disabled = installing;
   }
 
@@ -87,7 +88,7 @@ export function setupUpdates({ openDialog, closeDialog, busy, beforeRestart }) {
     pending = false;
     if (shown()) return render();
     panel = node('section','update-panel');
-    openDialog('Обновления', [panel], () => {}, 'Готово', false, () => {
+    openDialog(kText('Обновления'), [panel], () => {}, kText('Готово'), false, () => {
       if (state === 'loading' || state === 'checking') {
         revision++;
         state = 'idle';
@@ -96,7 +97,7 @@ export function setupUpdates({ openDialog, closeDialog, busy, beforeRestart }) {
       dialog.querySelector('form').removeEventListener('submit', submit, true);
       ok.hidden = cancel.hidden = false;
       ok.disabled = cancel.disabled = closer.disabled = false;
-      cancel.textContent = 'Отмена';
+      cancel.textContent = kText('Отмена');
       panel = undefined;
     });
     dialog.querySelector('form').addEventListener('submit', submit, true);
@@ -116,7 +117,7 @@ export function setupUpdates({ openDialog, closeDialog, busy, beforeRestart }) {
       try { beforeRestart(); }
       catch {
         state = 'error';
-        failure = 'Не удалось сохранить коллекцию. Перезапуск отменён.';
+        failure = kText('Не удалось сохранить коллекцию. Перезапуск отменён.');
         return render();
       }
     }

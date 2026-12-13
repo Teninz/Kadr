@@ -1544,7 +1544,7 @@ footer #status { padding: 7px 10px; font-size: 12px; }
   .controls .panel-content { padding: 5px; gap: 4px; }
   .controls .panel-content button, .controls .panel-content #stream { font-size: 12px; }
   .controls .panel-content #record.recording { font-size: 0; }
-  .controls .panel-content #record.recording::after { content: 'Стоп'; font-size: 13px; }
+  .controls .panel-content #record.recording::after { content: attr(data-short-stop); font-size: 13px; }
   .controls .panel-content #record.recording::before { vertical-align: 0; }
   .controls .panel-content #parallel-settings:disabled { display: none; }
   #stream .ui-symbol { display: none; }
@@ -1561,7 +1561,7 @@ footer #status { padding: 7px 10px; font-size: 12px; }
   .controls .panel-content :is(#studio,[data-action=settings]) { grid-column: 1 / -1; min-height: 25px; padding: 3px; }
   .controls .panel-content #stream { min-height: 32px; padding: 3px; }
   .controls .panel-content #stream[data-phase=idle] { font-size: 0; }
-  .controls .panel-content #stream[data-phase=idle]::after { content: 'Начать эфир'; font-size: 13px; }
+  .controls .panel-content #stream[data-phase=idle]::after { content: attr(data-short-start); font-size: 13px; }
   .controls .panel-content #record { min-height: 30px; }
   .record-actions #pause { width: 27px; }
   .source-kind { display: none; }

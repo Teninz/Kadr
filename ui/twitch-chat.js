@@ -1,3 +1,4 @@
+import { kText, kFmt } from './i18n.js';
 import { recordingApi } from './recording.js';
 import { allowNativeChat, savePrivacy, updateChecks } from './privacy.js';
 import { clockLabel, loadAppearance, paintOverlay, readAppearance, stylePanel } from './chat-appearance.js';
@@ -27,9 +28,9 @@ export function setupTwitchChat(panel) {
   const canvas = make('canvas');
   Object.assign(canvas, { width: 450, height: 630 });
   const room = make('input');
-  Object.assign(room, { value: preferences.channel, maxLength: 41, placeholder: 'Мой канал' });
-  room.setAttribute('aria-label', 'Логин канала Twitch');
-  const connect = make('button', 'Подключить');
+  Object.assign(room, { value: preferences.channel, maxLength: 41, placeholder: kText('Мой канал') });
+  room.setAttribute('aria-label', kText('Логин канала Twitch'));
+  const connect = make('button', kText('Подключить'));
   connect.type = 'button';
   const roomBar = make('div');
   roomBar.className = 'chat-bar';
@@ -44,12 +45,12 @@ export function setupTwitchChat(panel) {
     label.append(input, provider);
     options.append(label);
   }
-  const status = make('p', 'Подключите свой канал или укажите другой.');
+  const status = make('p', kText('Подключите свой канал или укажите другой.'));
   status.className = 'chat-status';
   status.setAttribute('role', 'status');
   const log = make('div');
   log.className = 'chat-log';
-  log.setAttribute('aria-label', 'Сообщения Twitch');
+  log.setAttribute('aria-label', kText('Сообщения Twitch'));
   log.setAttribute('role', 'log');
   const modBar = make('div');
   modBar.className = 'chat-moderation';
@@ -57,28 +58,28 @@ export function setupTwitchChat(panel) {
   const sendBar = make('form');
   sendBar.className = 'chat-bar';
   const input = make('input');
-  Object.assign(input, { placeholder: 'Сообщение в чат', maxLength: 500 });
-  input.setAttribute('aria-label', 'Сообщение в чат');
+  Object.assign(input, { placeholder: kText('Сообщение в чат'), maxLength: 500 });
+  input.setAttribute('aria-label', kText('Сообщение в чат'));
   const send = make('button', '↑');
-  send.setAttribute('aria-label', 'Отправить сообщение');
-  send.title = 'Отправить сообщение';
+  send.setAttribute('aria-label', kText('Отправить сообщение'));
+  send.title = kText('Отправить сообщение');
   sendBar.append(input, send);
   panel.append(roomBar, options, status, log, modBar, sendBar);
 
   function moderation(message) {
     modBar.hidden = false;
     const close = make('button', '×');
-    close.setAttribute('aria-label', 'Закрыть действия модерации');
+    close.setAttribute('aria-label', kText('Закрыть действия модерации'));
     close.onclick = () => { modBar.hidden = true; };
-    const actions = [['delete', 'Удалить'], ['timeout', 'Тайм-аут 10 мин'], ['ban', 'Бан'], ['unban', 'Разбан']];
+    const actions = [['delete', kText('Удалить')], ['timeout', kText('Тайм-аут 10 мин')], ['ban', kText('Бан')], ['unban', kText('Разбан')]];
     modBar.replaceChildren(make('strong', message.user), close);
     for (const [action, label] of actions) {
       const button = make('button', label);
       button.onclick = async () => {
-        if (action === 'ban' && !window.confirm(`Заблокировать ${message.user} в чате?`)) return;
+        if (action === 'ban' && !window.confirm(kFmt`Заблокировать ${message.user} в чате?`)) return;
         try {
           await recordingApi('twitch/chat-moderate', { json: { action, id: message.id } });
-          button.textContent = 'Готово';
+          button.textContent = kText('Готово');
           setTimeout(() => { if (button.isConnected) button.textContent = label; }, 1200);
           if (action === 'delete') modBar.hidden = true;
         } catch (error) {
@@ -136,7 +137,7 @@ export function setupTwitchChat(panel) {
       if (/^\d+$/.test(message.userId ?? '')) {
         user = make('button', message.user + (appearance.panelStack ? '' : ':'));
         user.className = 'chat-user';
-        user.title = 'Модерация пользователя';
+        user.title = kText('Модерация пользователя');
         user.onclick = () => moderation(message);
       } else user = make('strong', message.user + (appearance.panelStack ? '' : ':'));
       if (appearance.originalNames && /^#[0-9a-f]{6}$/i.test(message.color ?? '')) user.style.color = message.color;
@@ -166,13 +167,13 @@ export function setupTwitchChat(panel) {
     state = next;
     if (next.phase === 'idle') modBar.hidden = true;
     const connected = ['connecting', 'reconnecting', 'live'].includes(next.phase);
-    connect.textContent = connected ? 'Отключить' : 'Подключить';
+    connect.textContent = connected ? kText('Отключить') : kText('Подключить');
     room.disabled = connected;
     connect.disabled = busy;
     send.disabled = input.disabled = next.phase !== 'live';
     status.textContent = next.error || (next.phase === 'live' ? `@${next.channel}${next.emoteErrors.length
-      ? ` · Не загрузились эмоции ${next.emoteErrors.join(', ')}` : ''}`
-      : connected ? 'Подключение…' : 'Подключите свой канал или укажите другой.');
+      ? kFmt` · Не загрузились эмоции ${next.emoteErrors.join(', ')}` : ''}`
+      : connected ? kText('Подключение…') : kText('Подключите свой канал или укажите другой.'));
     if (changed) showMessages(appendOnly);
   }
 
@@ -189,13 +190,13 @@ export function setupTwitchChat(panel) {
   const isConnected = () => ['connecting', 'reconnecting', 'live'].includes(state.phase);
   async function changeConnection(channel, disconnect) {
     if (!disconnect && !allowNativeChat()) {
-      status.textContent = 'Для встроенного чата нужно разрешить запросы BetterTTV и 7TV. Нажмите «Подключить» или откройте «Конфиденциальность».';
+      status.textContent = kText('Для встроенного чата нужно разрешить запросы BetterTTV и 7TV. Нажмите «Подключить» или откройте «Конфиденциальность».');
       return;
     }
     clearTimeout(timer);
     const check = ++revision;
     busy = connect.disabled = true;
-    status.textContent = disconnect ? 'Отключаю чат…' : 'Подключаю чат…';
+    status.textContent = disconnect ? kText('Отключаю чат…') : kText('Подключаю чат…');
     try {
       if (!disconnect) { preferences.channel = room.value = channel.trim(); save(); }
       const next = await recordingApi(`twitch/chat-${disconnect ? 'disconnect' : 'connect'}`, { json: { channel: preferences.channel } });
@@ -208,7 +209,7 @@ export function setupTwitchChat(panel) {
   }
   connect.onclick = () => {
     if (!isConnected() && !allowNativeChat()) {
-      if (!window.confirm('Встроенный чат передаёт идентификатор канала в BetterTTV и 7TV для загрузки эмоций. Разрешить это на данном компьютере? Изменить выбор можно в настройках конфиденциальности.')) return;
+      if (!window.confirm(kText('Встроенный чат передаёт идентификатор канала в BetterTTV и 7TV для загрузки эмоций. Разрешить это на данном компьютере? Изменить выбор можно в настройках конфиденциальности.'))) return;
       savePrivacy({updates:updateChecks(),nativeChat:true});
     }
     return changeConnection(room.value, isConnected());

@@ -1,12 +1,13 @@
+import { kText, kFmt } from './i18n.js';
 import { captureFps, enabledOutputs, MAX_VIDEO_RATE } from './recording-config.js';
 import { audioSyncNotice } from './stream-config.js';
 
 const roundTo = (value, interval) => Math.round(value / interval) * interval;
 
 export const bitrateProfiles = {
-  detail: { title: 'Повышенная чёткость', description: 'Мелкий текст, быстрые движения и сложные сцены.', multiplier: 1.42 },
-  balance: { title: 'Баланс', description: 'Повседневная запись с читаемыми деталями.', multiplier: 1 },
-  compact: { title: 'Меньший файл', description: 'Интерфейс, презентации и сцены с умеренным движением.', multiplier: 0.77 },
+  detail: { title: kText('Повышенная чёткость'), description: kText('Мелкий текст, быстрые движения и сложные сцены.'), multiplier: 1.42 },
+  balance: { title: kText('Баланс'), description: kText('Повседневная запись с читаемыми деталями.'), multiplier: 1 },
+  compact: { title: kText('Меньший файл'), description: kText('Интерфейс, презентации и сцены с умеренным движением.'), multiplier: 0.77 },
 };
 
 export function bitratePlan(video, recording, trackCounts, canvases) {
@@ -31,22 +32,22 @@ export function bitratePlan(video, recording, trackCounts, canvases) {
     notices.push({ level: 'load', text: audioSyncNotice(audioRate, suggestedAudio) });
   }
   if (limit < video.fps) {
-    notices.push({ level: 'load', text: `Цель ${video.fps} FPS. При этом разрешении и числе файлов захват ограничен до ${limit} FPS. Рекомендации рассчитаны для ${limit} FPS.` });
+    notices.push({ level: 'load', text: kFmt`Цель ${video.fps} FPS. При этом разрешении и числе файлов захват ограничен до ${limit} FPS. Рекомендации рассчитаны для ${limit} FPS.` });
   }
   if (video.rateMode === 'manual' && videoRate < recommendations.compact) {
-    notices.push({ level: 'quality', text: 'Для этого разрешения и FPS низкий битрейт может размывать текст и детали в движении.' });
+    notices.push({ level: 'quality', text: kText('Для этого разрешения и FPS низкий битрейт может размывать текст и детали в движении.') });
   }
   if (totalTracks > 0 && recording.audioRateMode === 'manual' && audioRate < suggestedAudio * 0.8) {
-    notices.push({ level: 'quality', text: 'Низкий битрейт AAC на стереодорожку может ухудшать речь и музыку.' });
+    notices.push({ level: 'quality', text: kText('Низкий битрейт AAC на стереодорожку может ухудшать речь и музыку.') });
   }
   if (video.rateMode === 'manual' && videoRate > suggestedVideo * 1.75) {
-    notices.push({ level: 'load', text: 'Ручной битрейт значительно выше ориентира. Если система не успевает кодировать и писать данные, видео может пропускать кадры.' });
+    notices.push({ level: 'load', text: kText('Ручной битрейт значительно выше ориентира. Если система не успевает кодировать и писать данные, видео может пропускать кадры.') });
   }
   if (video.fps > 120) {
-    notices.push({ level: 'load', text: `${video.fps} FPS — цель. Фактическая частота записи зависит от частоты источника, браузера, кодировщика и нагрузки.` });
+    notices.push({ level: 'load', text: kFmt`${video.fps} FPS — цель. Фактическая частота записи зависит от частоты источника, браузера, кодировщика и нагрузки.` });
   }
   if (total >= 65000 || (counts.length >= 4 && pixelsPerSecond >= 100_000_000)) {
-    notices.push({ level: 'load', text: 'Одновременные выходы создают высокую нагрузку. На длинной записи следите за фактическим FPS и предупреждениями.' });
+    notices.push({ level: 'load', text: kText('Одновременные выходы создают высокую нагрузку. На длинной записи следите за фактическим FPS и предупреждениями.') });
   }
   return { recommendations, suggestedVideo, suggestedAudio, videoRate, audioRate, total, notices, limit };
 }

@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { prepareStream, recordingApi } from './recording.js';
 
 const mimeType = 'video/webm;codecs=vp8,opus';
@@ -27,7 +28,7 @@ export class Streamer {
     const job = { render, nextFrame: 0, delay: profile.delay ?? 0, attempt, profile,
       restart: n => this.start(settings, media, sources, render, n, archiveSources) };
     try {
-      if (!MediaRecorder.isTypeSupported(mimeType)) throw Error('Захват видео и звука для эфира недоступен в этой сборке.');
+      if (!MediaRecorder.isTypeSupported(mimeType)) throw Error(kText('Захват видео и звука для эфира недоступен в этой сборке.'));
       await media.audio();
       if (this.phase === 'stopping') return this.setPhase('idle');
       const canvas = document.createElement('canvas');
@@ -43,13 +44,13 @@ export class Streamer {
         audioBitsPerSecond: 192_000 });
       const { id } = await recordingApi('live/start', { json: settings });
       job.id = id;
-      if (this.phase === 'stopping') throw Error('Запуск отменён.');
+      if (this.phase === 'stopping') throw Error(kText('Запуск отменён.'));
       job.capture = prepareStream(recorder, `live/${id}`, 'vp8', error => {
         if (job === this.job && !job.stopping) void this.stop(error.message);
       }, {
         maxBuffered: job.delay ? 220 * 1024 * 1024 : 12 * 1024 * 1024, chunkSize: 2 * 1024 * 1024,
         delayMs: job.delay * 1000,
-        backlogMessage: 'Сеть или кодировщик не успевает принимать поток. Уменьшите параметры эфира.',
+        backlogMessage: kText('Сеть или кодировщик не успевает принимать поток. Уменьшите параметры эфира.'),
       });
       if (settings.provider === 'twitch' && settings.vod === true) {
         job.archive = media.recordingMix(archiveSources);
@@ -119,7 +120,7 @@ export class Streamer {
       const status = await recordingApi(`live/${job.id}`);
       if (this.job !== job || job.stopping) return;
       if (status.phase === 'failed' || status.phase === 'idle') {
-        void this.stop(status.error || 'Сервер закрыл трансляцию.');
+        void this.stop(kText(status.error) || kText('Сервер закрыл трансляцию.'));
         return;
       }
       this.stats = status;
@@ -162,7 +163,7 @@ export class Streamer {
         let timer;
         const unfinished = await Promise.race([
           Promise.all(streams.map(stream => stream.done)).then(() => ''),
-          new Promise(resolve => { timer = setTimeout(() => resolve('Не удалось вовремя отправить последние кадры эфира.'), job.delay * 1000 + 3500); }),
+          new Promise(resolve => { timer = setTimeout(() => resolve(kText('Не удалось вовремя отправить последние кадры эфира.')), job.delay * 1000 + 3500); }),
         ]).finally(() => clearTimeout(timer));
         failure = streams.find(s => s.failure)?.failure.message || unfinished;
       }

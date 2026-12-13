@@ -1,13 +1,14 @@
+import { kText } from './i18n.js';
 import { clamp } from './source-config.js';
 
 export const alignmentOptions = [
-  ['canvas-center', 'По центру холста'],
-  ['left-center', 'По центру левой половины'],
-  ['right-center', 'По центру правой половины'],
-  ['left-edge', 'К левому краю'],
-  ['right-edge', 'К правому краю'],
-  ['top-edge', 'К верхнему краю'],
-  ['bottom-edge', 'К нижнему краю'],
+  ['canvas-center', kText('По центру холста')],
+  ['left-center', kText('По центру левой половины')],
+  ['right-center', kText('По центру правой половины')],
+  ['left-edge', kText('К левому краю')],
+  ['right-edge', kText('К правому краю')],
+  ['top-edge', kText('К верхнему краю')],
+  ['bottom-edge', kText('К нижнему краю')],
 ];
 
 const SNAP_DISTANCE = 8;
@@ -27,16 +28,16 @@ function anchors(source, width, height) {
 
 const canvasGuides = {
   x: [
-    { anchor: 0, target: 0, label: 'Левый край' },
-    { anchor: 1, target: 0.25, label: 'Центр левой половины' },
-    { anchor: 1, target: 0.5, label: 'Центр холста' },
-    { anchor: 1, target: 0.75, label: 'Центр правой половины' },
-    { anchor: 2, target: 1, label: 'Правый край' },
+    { anchor: 0, target: 0, label: kText('Левый край') },
+    { anchor: 1, target: 0.25, label: kText('Центр левой половины') },
+    { anchor: 1, target: 0.5, label: kText('Центр холста') },
+    { anchor: 1, target: 0.75, label: kText('Центр правой половины') },
+    { anchor: 2, target: 1, label: kText('Правый край') },
   ],
   y: [
-    { anchor: 0, target: 0, label: 'Верхний край' },
-    { anchor: 1, target: 0.5, label: 'Центр холста' },
-    { anchor: 2, target: 1, label: 'Нижний край' },
+    { anchor: 0, target: 0, label: kText('Верхний край') },
+    { anchor: 1, target: 0.5, label: kText('Центр холста') },
+    { anchor: 2, target: 1, label: kText('Нижний край') },
   ],
 };
 

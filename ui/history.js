@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { engineConfig, recordingApi } from './recording.js';
 import { folderButton } from './recovery.js';
 
@@ -13,20 +14,20 @@ function details(item) {
   const seconds = Math.round(item.duration / 1000);
   const duration = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
-  const date = new Date(item.date).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
-  const size = item.bytes < 1048576 ? Math.ceil(item.bytes / 1024) + ' КБ' : (item.bytes / 1048576).toFixed(1) + ' МБ';
-  return [date, item.duration && duration, item.path.endsWith('.m3u8') ? 'HLS · плейлист ' + size : size].filter(Boolean).join(' · ');
+  const date = new Date(item.date).toLocaleString(globalThis.document?.documentElement?.lang || 'ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+  const size = item.bytes < 1048576 ? Math.ceil(item.bytes / 1024) + kText(' КБ') : (item.bytes / 1048576).toFixed(1) + kText(' МБ');
+  return [date, item.duration && duration, item.path.endsWith('.m3u8') ? kText('HLS · плейлист ') + size : size].filter(Boolean).join(' · ');
 }
 
 export function showHistory(openDialog) {
   const panel = node('div', 'take-history');
   const search = node('input', 'history-search');
   search.type = 'search';
-  search.placeholder = 'Найти по сцене, этапу или имени файла';
+  search.placeholder = kText('Найти по сцене, этапу или имени файла');
   search.setAttribute('aria-label', search.placeholder);
   const list = node('div', 'history-list');
   const preview = node('div', 'history-preview');
-  const info = node('div', 'settings-note', 'Загружаю записи…');
+  const info = node('div', 'settings-note', kText('Загружаю записи…'));
   panel.append(search, info, list, preview);
   let url, controller;
   let items = [];
@@ -43,7 +44,7 @@ export function showHistory(openDialog) {
     const label = node('strong', '', item.name);
     const path = node('div', 'settings-note', item.path);
     const player = node('div', 'history-player');
-    const view = node('button', 'history-play', '▶  Предпросмотр · до 6 с');
+    const view = node('button', 'history-play', kText('▶  Предпросмотр · до 6 с'));
     const controls = node('div', 'recovery-actions');
     controls.append(view);
     if (window.kadrDesktop) controls.append(folderButton(item.folder));
@@ -54,7 +55,7 @@ export function showHistory(openDialog) {
       view.disabled = true;
       controller = new AbortController();
       const { signal } = controller;
-      player.textContent = 'Готовлю фрагмент…';
+      player.textContent = kText('Готовлю фрагмент…');
       try {
         const { token } = await engineConfig();
         const response = await fetch('/api/history/preview', { method: 'POST', signal,
@@ -78,7 +79,7 @@ export function showHistory(openDialog) {
     reset();
     const query = search.value.trim().toLowerCase();
     const matches = items.filter(item => [item.kind, item.scene, item.stage, item.name, item.path].join(' ').toLowerCase().includes(query));
-    info.textContent = items.length ? 'Показано ' + matches.length + ' из ' + items.length + ' · Последние 100 файлов' : 'Здесь появятся записи, повторы и восстановленные файлы.';
+    info.textContent = items.length ? kText('Показано ') + matches.length + kText(' из ') + items.length + kText(' · Последние 100 файлов') : kText('Здесь появятся записи, повторы и восстановленные файлы.');
     list.replaceChildren(...matches.map(item => {
       const row = node('button', 'history-row');
       row.append(node('small', '', [item.kind, item.scene, item.stage].filter(Boolean).join(' / ')),
@@ -87,9 +88,9 @@ export function showHistory(openDialog) {
       return row;
     }));
     if (matches.length) show(matches[0], list.firstChild);
-    else preview.textContent = query ? 'Совпадений нет' : 'История пока пуста';
+    else preview.textContent = query ? kText('Совпадений нет') : kText('История пока пуста');
   }
-  openDialog('История записей', [panel], () => {}, 'Закрыть', true, reset);
+  openDialog(kText('История записей'), [panel], () => {}, kText('Закрыть'), true, reset);
   search.oninput = render;
   recordingApi('history').then(data => { items = data; if (panel.isConnected) render(); })
     .catch(error => { info.textContent = error.message; });

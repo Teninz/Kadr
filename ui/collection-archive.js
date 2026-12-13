@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 // A length-prefixed UTF-8 manifest followed by the original media, once per asset.
 // Blob slices keep large recordings out of the JS heap.
 const magic = 'KADR0001';
@@ -58,14 +59,14 @@ export async function packCollection(project, get, progress = () => {}, allowMis
     const file = id && await get(id);
     if (!file) {
       if (allowMissing) continue;
-      throw Error('Подключите файл источника «' + source.name + '» перед созданием архива.');
+      throw Error(kText('Подключите файл источника «') + source.name + kText('» перед созданием архива.'));
     }
-    progress('Упаковываю · ' + file.name);
+    progress(kText('Упаковываю · ') + file.name);
     files.push({ id, name: file.name, size: file.size, type: file.type, hash: await checksum(file) });
     blobs.push(file);
   }
   const json = encoder.encode(JSON.stringify({ project, files }));
-  if (json.length > limit) throw Error('Описание коллекции превышает 16 МБ.');
+  if (json.length > limit) throw Error(kText('Описание коллекции превышает 16 МБ.'));
   const header = new Uint8Array(12);
   header.set(encoder.encode(magic));
   new DataView(header.buffer).setUint32(8, json.length);
@@ -74,26 +75,26 @@ export async function packCollection(project, get, progress = () => {}, allowMis
 
 export async function unpackCollection(blob, read, progress = () => {}) {
   const header = await blob.slice(0, 12).arrayBuffer();
-  if (header.byteLength !== 12 || decoder.decode(header.slice(0, 8)) !== magic) throw Error('Неизвестный формат архива КАДР.');
+  if (header.byteLength !== 12 || decoder.decode(header.slice(0, 8)) !== magic) throw Error(kText('Неизвестный формат архива КАДР.'));
   const length = new DataView(header).getUint32(8);
   let offset = 12 + length;
-  if (length > limit || offset > blob.size) throw Error('Повреждено описание архива.');
+  if (length > limit || offset > blob.size) throw Error(kText('Повреждено описание архива.'));
   const data = JSON.parse(decoder.decode(await blob.slice(12, offset).arrayBuffer()));
   const project = read(data.project);
   const sources = mediaSources(project);
   const required = new Set(sources.map(s => s.assetId));
   const files = new Map();
-  if (!Array.isArray(data.files)) throw Error('Список медиа отсутствует.');
+  if (!Array.isArray(data.files)) throw Error(kText('Список медиа отсутствует.'));
   for (const item of data.files) {
     if (!item.id || !required.has(item.id) || files.has(item.id) || !Number.isSafeInteger(item.size) ||
-        item.size < 0 || offset + item.size > blob.size || typeof item.name !== 'string') throw Error('Повреждён список медиа.');
-    progress('Проверяю · ' + item.name);
+        item.size < 0 || offset + item.size > blob.size || typeof item.name !== 'string') throw Error(kText('Повреждён список медиа.'));
+    progress(kText('Проверяю · ') + item.name);
     const bytes = blob.slice(offset, offset + item.size);
-    if (await checksum(bytes) !== item.hash) throw Error('Файл «' + item.name + '» повреждён.');
+    if (await checksum(bytes) !== item.hash) throw Error(kText('Файл «') + item.name + kText('» повреждён.'));
     files.set(item.id, new File([bytes], item.name, { type: item.type }));
     offset += item.size;
   }
-  if (offset !== blob.size) throw Error('Размер архива не совпадает с описанием.');
+  if (offset !== blob.size) throw Error(kText('Размер архива не совпадает с описанием.'));
   const missing = sources.filter(source => !files.has(source.assetId));
   return { project, files, missing };
 }

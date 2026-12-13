@@ -1,8 +1,24 @@
-let filter;
+import { batch } from './render-batch.js';
+
+// Keep at most two GPU targets, not one per recording. A larger input
+// always uses the first target to bound additional memory to Full HD.
+const filters = [];
+export function pruneKeys(now=performance.now()) {
+  for (const [i,filter] of filters.entries()) {
+    if (filter && now-filter.last>7000) {
+      filter.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      filters[i]=undefined;
+    }
+  }
+}
 
 function createFilter() {
   const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+  // A full-screen quad has no visible geometry edges or depth ordering.
+  const gl = canvas.getContext('webgl', {
+    alpha:true, premultipliedAlpha:false, preserveDrawingBuffer:true,
+    antialias:false, depth:false, stencil:false,
+  });
   if (!gl) return null;
   function shader(type, code) {
     const shader = gl.createShader(type);
@@ -45,21 +61,39 @@ function createFilter() {
 
 export function applyColorKey(node, source) {
   try {
-    if (filter === undefined) filter = createFilter();
-    if (!filter) return node;
-    const { canvas, gl, key, settings } = filter;
-    if (gl.isContextLost()) return node;
     const width = node.videoWidth || node.naturalWidth || node.width;
     const height = node.videoHeight || node.naturalHeight || node.height;
+    const rgb = /^#[0-9a-f]{6}$/i.test(source.keyColor) ? source.keyColor : '#00ff00';
+    const tolerance=source.keyTolerance ?? .15, smooth=source.keySmoothness ?? .10, spill=source.keySpill ?? .55;
+    const cache=batch?.keys;
+    // Text and colour can be repainted in-place for a studio edit.
+    const reusable=cache && source.type!=='text' && source.type!=='color';
+    if (reusable) {
+      const hit=cache.findIndex(entry=>entry && entry.node===node && entry.id===source.id &&
+        entry.width===width && entry.height===height && entry.rgb===rgb && entry.tolerance===tolerance &&
+        entry.smooth===smooth && entry.spill===spill);
+      if (hit>=0 && filters[hit] && !filters[hit].gl.isContextLost()) return filters[hit].canvas;
+    }
+    let slot=cache?.[0] && width*height<=1920*1080 ? 1 : 0;
+    if (filters[slot]===undefined) {
+      try { filters[slot]=createFilter(); } catch { filters[slot]=null; }
+    }
+    if (!filters[slot] && slot===1) slot=0;
+    if (cache) cache[slot]=null;
+    const filter=filters[slot];
+    if (!filter) return node;
+    const {canvas,gl,key,settings}=filter;
+    if (gl.isContextLost()) { filters[slot]=undefined; return node; }
+    filter.last=performance.now();
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    const rgb = /^#[0-9a-f]{6}$/i.test(source.keyColor) ? source.keyColor : '#00ff00';
     const [r, g, b] = rgb.slice(1).match(/../g).map(byte => parseInt(byte, 16) / 255);
     gl.viewport(0, 0, width, height);
     gl.uniform3f(key, r, g, b);
-    gl.uniform3f(settings, source.keyTolerance ?? .15, source.keySmoothness ?? .10, source.keySpill ?? .55);
+    gl.uniform3f(settings,tolerance,smooth,spill);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, node);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (reusable) cache[slot]={node,id:source.id,width,height,rgb,tolerance,smooth,spill};
     return canvas;
   } catch { return node; }
 }

@@ -1,18 +1,19 @@
+import { kText } from './i18n.js';
 const devices = { nvenc:'NVIDIA NVENC', qsv:'Intel Quick Sync', amf:'AMD AMF' };
 const codecs = { h264:'H.264', hevc:'HEVC (H.265)', av1:'AV1' };
 export const hardware = Object.keys(devices).flatMap(device => Object.keys(codecs).map(codec => codec + '_' + device));
 export const encoderNames = {
-  auto:'Совместимый · Chromium / x264',
-  gpu_h264:'GPU · H.264 с холста',
+  auto:kText('Совместимый · Chromium / x264'),
+  gpu_h264:kText('GPU · H.264 с холста'),
   ...Object.fromEntries(hardware.map(id => {
     const [codec, device] = id.split('_');
     return [id, devices[device] + ' · ' + codecs[codec]];
   })),
-  libx264:'Процессор · x264 (H.264)',
+  libx264:kText('Процессор · x264 (H.264)'),
 };
 export const rateModes = {
-  vbr:'VBR · переменный битрейт', cbr:'CBR · постоянный битрейт',
-  cqp:'CQP · постоянный квантователь', crf:'CRF · постоянное качество',
+  vbr:kText('VBR · переменный битрейт'), cbr:kText('CBR · постоянный битрейт'),
+  cqp:kText('CQP · постоянный квантователь'), crf:kText('CRF · постоянное качество'),
 };
 export function modesFor(id) {
   if (id==='gpu_h264') return ['vbr','cbr'];
@@ -42,7 +43,7 @@ export function encodingLabel(profile) {
 }
 export function formatError(encoder, format) {
   if (encoder.startsWith('av1_') && !['mkv','mp4','fragmented_mp4','hybrid_mp4'].includes(format))
-    return 'Для AV1 выберите MKV или MP4.';
-  if (encoder.startsWith('hevc_') && format === 'flv') return 'Для HEVC выберите MKV, MP4, MOV, MPEG-TS или HLS.';
+    return kText('Для AV1 выберите MKV или MP4.');
+  if (encoder.startsWith('hevc_') && format === 'flv') return kText('Для HEVC выберите MKV, MP4, MOV, MPEG-TS или HLS.');
   return '';
 }

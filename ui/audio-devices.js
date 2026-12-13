@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 import { recordingApi } from './recording.js';
 
 const key = 'kadr-audio-devices-v1';
@@ -26,7 +27,7 @@ export function devicePicker(sources, choices, firstRun = false) {
   info.className = 'settings-note';
   const refresh = document.createElement('button');
   refresh.type = 'button';
-  refresh.textContent = 'Обновить список';
+  refresh.textContent = kText('Обновить список');
   let devices = [];
   function populate() {
     const missing = [];
@@ -34,8 +35,8 @@ export function devicePicker(sources, choices, firstRun = false) {
       const current = choices[source.kind];
       const entries = devices.filter(item => item.kind === source.kind);
       const preferred = entries.find(item => item.preferred);
-      const follow = 'Как в Windows' + (preferred ? ' · ' + preferred.name : '');
-      const prompt = source.kind === 'desktop' ? 'Выберите устройство воспроизведения' : 'Выберите микрофон';
+      const follow = kText('Как в Windows') + (preferred ? ' · ' + preferred.name : '');
+      const prompt = source.kind === 'desktop' ? kText('Выберите устройство воспроизведения') : kText('Выберите микрофон');
       select.replaceChildren();
       if (firstRun && !current && source.visible) {
         const placeholder = new Option(prompt, '');
@@ -45,15 +46,15 @@ export function devicePicker(sources, choices, firstRun = false) {
       select.add(new Option(follow, 'default'));
       for (const entry of entries) select.add(new Option(entry.name, entry.id));
       if (current?.id && !entries.some(entry => entry.id === current.id)) {
-        select.add(new Option(current.name + ' · недоступно', current.id));
+        select.add(new Option(current.name + kText(' · недоступно'), current.id));
         if (source.visible) missing.push(current.name);
       }
-      select.add(new Option('Отключено', 'off'));
+      select.add(new Option(kText('Отключено'), 'off'));
       select.value = !source.visible ? 'off' : current?.id || (firstRun && !current ? '' : 'default');
       select.title = select.selectedOptions[0]?.text ?? '';
     }
-    info.textContent = missing.length ? 'Недоступно · ' + missing.join(', ') + '. КАДР сохранит выбор и не подменит устройство.'
-      : '«Как в Windows» следует за системным выбором. Выберите устройство по имени, чтобы закрепить его за каналом.';
+    info.textContent = missing.length ? kText('Недоступно · ') + missing.join(', ') + kText('. КАДР сохранит выбор и не подменит устройство.')
+      : kText('«Как в Windows» следует за системным выбором. Выберите устройство по имени, чтобы закрепить его за каналом.');
   }
   for (const source of sources) {
     const label = document.createElement('label');
@@ -78,7 +79,7 @@ export function devicePicker(sources, choices, firstRun = false) {
       devices = await recordingApi('audio/devices');
       populate();
     } catch {
-      info.textContent = 'Не удалось получить список устройств. Обновите список или используйте выбор Windows.';
+      info.textContent = kText('Не удалось получить список устройств. Обновите список или используйте выбор Windows.');
     } finally { refresh.disabled = false; }
   }
   block.append(info, refresh);

@@ -1,5 +1,6 @@
+import { kText } from './i18n.js';
 export const fonts = { system: 'Segoe UI', modern: 'Trebuchet MS', classic: 'Georgia', mono: 'Consolas', clean: 'Arial' };
-export const layouts = { feed: 'Лента', bar: 'Акцент слева', card: 'Контур', bubble: 'Реплики', plain: 'Без фона' };
+export const layouts = { feed: kText('Лента'), bar: kText('Акцент слева'), card: kText('Контур'), bubble: kText('Реплики'), plain: kText('Без фона') };
 const panel = {
   panelSize: 13, spacing: 5, times: true, originalNames: true, panelTheme: 'system', zoom: 100,
   panelFont: 'system', panelLayout: 'feed', panelStack: false, panelRadius: 6, panelGap: 0,
@@ -55,19 +56,19 @@ function theme(label, background, text, name, accent, layout, font, extra = {}) 
 }
 
 export const themes = [
-  { label: 'Стандарт', panel, overlay },
-  { label: 'Компактный', panel: { ...panel, panelSize: 12, spacing: 2, times: false },
+  { label: kText('Стандарт'), panel, overlay },
+  { label: kText('Компактный'), panel: { ...panel, panelSize: 12, spacing: 2, times: false },
     overlay: { ...overlay, overlaySize: 22, overlayOpacity: 72, overlayCount: 14, gap: 2 } },
-  theme('Контраст', '#101019', '#ffffff', '#ffdf87', '#ffc854', 'bar', 'clean', { overlaySize: 31, overlayOpacity: 94, overlayCount: 8, bold: true, radius: 0 }),
-  theme('Север', '#112337', '#eef8ff', '#85e3ff', '#5bcaff', 'bar', 'system', { padding: 9, gap: 9, stack: true }),
-  theme('Лаванда', '#261c40', '#faf3ff', '#e3b5ff', '#ad85ed', 'bubble', 'modern', { radius: 23, padding: 10, gap: 10 }),
-  theme('Неон', '#11132c', '#f0efff', '#72f3e0', '#a28aff', 'card', 'modern', { radius: 14, padding: 7, gap: 10, stack: true }),
-  theme('Бумага', '#fff6e6', '#30261f', '#924125', '#c87342', 'bar', 'classic', { radius: 0, padding: 10, gap: 4, overlayOpacity: 98 }),
-  theme('Терминал', '#0d201e', '#e2fff7', '#70ffb3', '#3cba95', 'feed', 'mono', { radius: 0, gap: 1, overlaySize: 24 }),
-  theme('Сакура', '#fff0f4', '#452339', '#9c2b64', '#dc75a4', 'bubble', 'system', { radius: 26, gap: 12, padding: 9, overlayOpacity: 97 }),
-  theme('Пульс', '#301526', '#fff0ea', '#ffbc8f', '#ff656e', 'card', 'clean', { bold: true, radius: 3, gap: 8, padding: 9 }),
-  theme('Субтитры', '#171924', '#ffffff', '#ffdf74', '#ffdf74', 'plain', 'clean', { bold: true, shadow: true, overlaySize: 30, gap: 7 }),
-  theme('Лёд', '#f0f7ff', '#122640', '#2454a0', '#83afdd', 'card', 'system', { padding: 8, radius: 12, gap: 9, overlayOpacity: 97 }),
+  theme(kText('Контраст'), '#101019', '#ffffff', '#ffdf87', '#ffc854', 'bar', 'clean', { overlaySize: 31, overlayOpacity: 94, overlayCount: 8, bold: true, radius: 0 }),
+  theme(kText('Север'), '#112337', '#eef8ff', '#85e3ff', '#5bcaff', 'bar', 'system', { padding: 9, gap: 9, stack: true }),
+  theme(kText('Лаванда'), '#261c40', '#faf3ff', '#e3b5ff', '#ad85ed', 'bubble', 'modern', { radius: 23, padding: 10, gap: 10 }),
+  theme(kText('Неон'), '#11132c', '#f0efff', '#72f3e0', '#a28aff', 'card', 'modern', { radius: 14, padding: 7, gap: 10, stack: true }),
+  theme(kText('Бумага'), '#fff6e6', '#30261f', '#924125', '#c87342', 'bar', 'classic', { radius: 0, padding: 10, gap: 4, overlayOpacity: 98 }),
+  theme(kText('Терминал'), '#0d201e', '#e2fff7', '#70ffb3', '#3cba95', 'feed', 'mono', { radius: 0, gap: 1, overlaySize: 24 }),
+  theme(kText('Сакура'), '#fff0f4', '#452339', '#9c2b64', '#dc75a4', 'bubble', 'system', { radius: 26, gap: 12, padding: 9, overlayOpacity: 97 }),
+  theme(kText('Пульс'), '#301526', '#fff0ea', '#ffbc8f', '#ff656e', 'card', 'clean', { bold: true, radius: 3, gap: 8, padding: 9 }),
+  theme(kText('Субтитры'), '#171924', '#ffffff', '#ffdf74', '#ffdf74', 'plain', 'clean', { bold: true, shadow: true, overlaySize: 30, gap: 7 }),
+  theme(kText('Лёд'), '#f0f7ff', '#122640', '#2454a0', '#83afdd', 'card', 'system', { padding: 8, radius: 12, gap: 9, overlayOpacity: 97 }),
 ];
 
 export function readLibrary(raw) {

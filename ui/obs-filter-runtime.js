@@ -1,4 +1,5 @@
 import { createGpuFilters, gpuPlan } from './gpu-filters.js';
+import { batch } from './render-batch.js';
 
 const video = new Map();
 const signatures = new WeakMap();
@@ -69,7 +70,7 @@ export function filteredFrame(source,node,paint) {
     // Reuse a completed render across preview and parallel files. Generated
     // sources are static until a property changes, including in Studio mode.
     const stamp=generated ? JSON.stringify([source.type,source.color,source.text,source.size,source.textAlign,source.h]) : null;
-    if (item.gpuReady && !item.gpu.lost() && (generated ? stamp===item.stamp : now-item.sent<8)) return item.gpu.canvas;
+    if (item.gpuReady && !item.gpu.lost() && (generated ? stamp===item.stamp : batch?.filtered.get(item)===node)) return item.gpu.canvas;
     try {
       const ctx=item.input;
       if (ctx) {
@@ -79,6 +80,7 @@ export function filteredFrame(source,node,paint) {
       if (item.gpu.draw(ctx?.canvas ?? node)) {
         item.sent=now;
         item.gpuReady=true;
+        if (!generated) batch?.filtered.set(item,node);
         item.stamp=stamp;
         return item.gpu.canvas;
       }

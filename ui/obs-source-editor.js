@@ -1,3 +1,4 @@
+import { kText } from './i18n.js';
 const node = (tag, text) => Object.assign(document.createElement(tag), { textContent: text ?? '' });
 const button = label => Object.assign(node('button', label), { type: 'button' });
 
@@ -28,7 +29,7 @@ export function propertyForm(container, properties, values, change, action, acti
         if (p.style === 2 && !actionOnly) {
           const enabled = Object.assign(node('input'), { type: 'checkbox', checked: !!values[p.name], disabled: !p.enabled });
           enabled.onchange = () => change(p, enabled.checked);
-          members.append(field('Использовать', enabled));
+          members.append(field(kText('Использовать'), enabled));
         }
         add(members, p.children);
         if (members.children.length) { group.append(members); parent.append(group); }
@@ -89,7 +90,7 @@ export function propertyForm(container, properties, values, change, action, acti
       input.onchange = () => { if (input.validity.valid) change(p, read(), true); };
       const label = field(p.suffix ? p.label + ' ' + p.suffix : p.label, input, p.description);
       if (p.kind === 5 && window.kadrDesktop?.obsPath) {
-        const browse = button('Обзор…');
+        const browse = button(kText('Обзор…'));
         browse.disabled = input.disabled;
         browse.onclick = async () => {
           const path = await window.kadrDesktop.obsPath(p.style);
@@ -113,9 +114,9 @@ export function obsSourceEditor(existing, resource) {
   const desktop = window.kadrDesktop;
   const wrapper = node('div');
   wrapper.className = 'field obs-source-editor';
-  const note = node('p', 'Подключите ZIP или DLL доверенного модуля. «Кадр» загружает его через встроенную среду плагинов.');
+  const note = node('p', kText('Подключите ZIP или DLL доверенного модуля. «Кадр» загружает его через встроенную среду плагинов.'));
   note.className = 'settings-note';
-  const install = button('Добавить плагин OBS…');
+  const install = button(kText('Добавить плагин OBS…'));
   const plugin = node('select');
   const source = node('select');
   const diagnostic = node('p');
@@ -124,12 +125,12 @@ export function obsSourceEditor(existing, resource) {
   const properties = node('div');
   properties.className = 'field obs-properties';
   const saved = node('select');
-  const importSettings = button('Перенести настройки');
+  const importSettings = button(kText('Перенести настройки'));
   const fromObs = node('details');
   fromObs.className = 'transform-more';
   fromObs.hidden = true;
-  fromObs.append(node('summary', 'Настройки из коллекции OBS Studio'), field('Сохранённый источник', saved), importSettings);
-  wrapper.append(note, install, field('Пакет плагина', plugin), field('Тип видеоисточника', source), fromObs, diagnostic, properties);
+  fromObs.append(node('summary', kText('Настройки из коллекции OBS Studio')), field(kText('Сохранённый источник'), saved), importSettings);
+  wrapper.append(note, install, field(kText('Пакет плагина'), plugin), field(kText('Тип видеоисточника'), source), fromObs, diagnostic, properties);
   let items = [], snapshots = [], sequence = 0, changes = 0;
   let descriptor;
   let values;
@@ -177,7 +178,7 @@ export function obsSourceEditor(existing, resource) {
     fromObs.hidden = true;
     diagnostic.textContent = '';
     if (!plugin.value || !source.value) return;
-    diagnostic.textContent = 'Читаю свойства нативного источника…';
+    diagnostic.textContent = kText('Читаю свойства нативного источника…');
     try {
       const [metadata, backups] = await Promise.all([
         connected() ? resource.obsRequest({ kind: 'describe' }) : desktop.inspectObsSource(plugin.value, source.value),
@@ -189,7 +190,7 @@ export function obsSourceEditor(existing, resource) {
       snapshots = backups;
       saved.replaceChildren(...backups.map((backup, index) => new Option(backup.label, index)));
       fromObs.hidden = !backups.length;
-      diagnostic.textContent = connected() ? '' : 'Кнопки плагина активируются после добавления источника.';
+      diagnostic.textContent = connected() ? '' : kText('Кнопки плагина активируются после добавления источника.');
       show();
     } catch (error) {
       if (sequence === current) diagnostic.textContent = error.message;
@@ -201,21 +202,21 @@ export function obsSourceEditor(existing, resource) {
       changes++;
       values = { ...descriptor.values, ...match.settings };
       for (const key of Object.keys(values)) edited.add(key);
-      diagnostic.textContent = 'Настройки перенесены в форму. Нажмите «OK», чтобы их сохранить.';
+      diagnostic.textContent = kText('Настройки перенесены в форму. Нажмите «OK», чтобы их сохранить.');
       show();
     }
   };
 
   function updateSources(current, raw) {
     const item = items.find(entry => entry.id === plugin.value);
-    source.replaceChildren(...(item?.sources.map(entry => new Option(entry.label || entry.id, entry.id)) ?? [new Option('Выберите пакет', '')]));
+    source.replaceChildren(...(item?.sources.map(entry => new Option(entry.label || entry.id, entry.id)) ?? [new Option(kText('Выберите пакет'), '')]));
     if ([...source.options].some(option => option.value === current)) source.value = current;
     return load(raw);
   }
   function updatePlugins(current, sourceId, raw) {
     plugin.replaceChildren(...items.map(item => new Option(item.title, item.id)));
-    if (current && !items.some(item => item.id === current)) plugin.append(new Option('Пакет отсутствует в этом профиле', current));
-    if (!plugin.length) plugin.append(new Option('Нет подключённых пакетов', ''));
+    if (current && !items.some(item => item.id === current)) plugin.append(new Option(kText('Пакет отсутствует в этом профиле'), current));
+    if (!plugin.length) plugin.append(new Option(kText('Нет подключённых пакетов'), ''));
     if (current) plugin.value = current;
     return updateSources(sourceId, raw);
   }
@@ -229,13 +230,13 @@ export function obsSourceEditor(existing, resource) {
     }).catch(error => { diagnostic.textContent = error.message; }).finally(() => { install.disabled = false; });
     install.onclick = async () => {
       install.disabled = true;
-      diagnostic.textContent = 'Проверяю модуль…';
+      diagnostic.textContent = kText('Проверяю модуль…');
       try {
         const item = await desktop.importObsSource();
         if (item) {
           items = await desktop.obsSources();
           if (!items.some(entry => entry.id === item.id)) {
-            diagnostic.textContent = 'Пакет добавлен. Доступные компоненты показаны в меню «Плагины».';
+            diagnostic.textContent = kText('Пакет добавлен. Доступные компоненты показаны в меню «Плагины».');
             return;
           }
         }
@@ -246,13 +247,13 @@ export function obsSourceEditor(existing, resource) {
     };
   } else {
     install.disabled = true;
-    diagnostic.textContent = 'Откройте «Кадр» для Windows, чтобы подключить модуль.';
+    diagnostic.textContent = kText('Откройте «Кадр» для Windows, чтобы подключить модуль.');
   }
   return {
     element: wrapper,
     read() {
-      if (!plugin.value || !source.value) throw Error('Добавьте пакет и выберите видеоисточник.');
-      if (!values) throw Error('Свойства видеоисточника ещё загружаются.');
+      if (!plugin.value || !source.value) throw Error(kText('Добавьте пакет и выберите видеоисточник.'));
+      if (!values) throw Error(kText('Свойства видеоисточника ещё загружаются.'));
       if (connected() && savedAtOpen !== existing.obsSettings) {
         let live;
         try { live = JSON.parse(existing.obsSettings); }
@@ -270,13 +271,13 @@ export function obsInteraction(resource) {
   const viewport = node('div');
   const canvas = node('canvas');
   canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', 'Интерактивный предпросмотр источника');
+  canvas.setAttribute('aria-label', kText('Интерактивный предпросмотр источника'));
   const actions = node('section');
   actions.className = 'field obs-properties';
   const status = node('p');
   status.className = 'settings-note';
-  const title = node('h3', 'Действия плагина');
-  const hint = node('p', 'Нажимайте и перетаскивайте элементы в предпросмотре. Доступные действия определяет плагин.');
+  const title = node('h3', kText('Действия плагина'));
+  const hint = node('p', kText('Нажимайте и перетаскивайте элементы в предпросмотре. Доступные действия определяет плагин.'));
   hint.className = 'settings-note';
   viewport.append(canvas, hint);
   const sidebar = node('div');

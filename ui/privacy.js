@@ -1,3 +1,4 @@
+import { kText, language } from './i18n.js';
 import { legalDocs } from './legal-text.js';
 
 export const legalRevision = '2026-12-13.1';
@@ -37,11 +38,11 @@ function inline(target, text, navigate, status) {
       else {
         const address = url.replace(/^mailto:/,'');
         const link = legalButton(label + ' ⧉', async () => {
-          try { await navigator.clipboard.writeText(address); status.textContent = 'Скопировано · ' + address; }
+          try { await navigator.clipboard.writeText(address); status.textContent = kText('Скопировано · ') + address; }
           catch { status.textContent = address; }
         });
-        link.title = 'Скопировать адрес · ' + address;
-        link.setAttribute('aria-label', label + ' · скопировать адрес');
+        link.title = kText('Скопировать адрес · ') + address;
+        link.setAttribute('aria-label', label + kText(' · скопировать адрес'));
         target.append(link);
       }
     } else target.append(make(bold ? 'strong' : 'code','',bold || code));
@@ -82,18 +83,18 @@ export function readDocument(id = 'PRIVACY') {
   const nav = make('nav','legal-nav');
   const status = make('div','legal-status');
   status.setAttribute('role','status');
-  const close = legalButton('Закрыть ×', () => dialog.close());
-  header.append(make('strong','','КАДР · Документы'),close);
+  const close = legalButton(kText('Закрыть ×'), () => dialog.close());
+  header.append(make('strong','',kText('КАДР · Документы')),close);
   function navigate(current) {
-    dialog.setAttribute('aria-label',legalDocs[current].label);
-    status.textContent = 'Значок ⧉ копирует адрес ссылки. Документы доступны без интернета.';
+    dialog.setAttribute('aria-label',kText(legalDocs[current].label));
+    status.textContent = kText('Значок ⧉ копирует адрес ссылки. Документы доступны без интернета.');
     for (const item of nav.children) item.setAttribute('aria-pressed', item.dataset.doc === current);
     const body = documentBody(legalDocs[current].body,navigate,status);
     dialog.replaceChildren(header,nav,body,status);
     if (dialog.open) body.focus();
   }
   for (const [key,doc] of Object.entries(legalDocs)) {
-    const item = legalButton(doc.label,() => navigate(key));
+    const item = legalButton(kText(doc.label),() => navigate(key));
     item.dataset.doc = key;
     nav.append(item);
   }
@@ -105,8 +106,9 @@ export function readDocument(id = 'PRIVACY') {
 }
 export function legalLinks() {
   const links = make('div','legal-links');
+  if(language()!=='ru') links.append(make('small','document-locale',kText('Документы на русском языке')));
   for (const [id,doc] of Object.entries(legalDocs)) {
-    const link = legalButton(doc.label,() => readDocument(id));
+    const link = legalButton(kText(doc.label),() => readDocument(id));
     link.dataset.doc = id;
     links.append(link);
   }
