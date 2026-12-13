@@ -198,11 +198,13 @@ async function mux(path, session, output, index) {
   args.push('-f', format.muxer, target);
   await processFFmpeg(path, args);
   const info = await stat(target);
-  if (output.stats?.dropped > Math.max(2, output.stats.frames * 0.05))
+  if (output.stats && output.stats.dropped > Math.max(2, output.stats.frames * 0.05))
     clock.warnings.push('Пропущено кадров GPU: ' + output.stats.dropped + '. Уменьшите FPS или число записей.');
-  if (output.stats?.repeated > Math.max(2, output.stats.frames * 0.05))
+  if (output.stats && output.stats.repeated > Math.max(2, output.stats.frames * 0.05))
     clock.warnings.push('Повторено кадров: ' + output.stats.repeated + ' из ' + output.stats.frames + '. Проверьте нагрузку или снизьте FPS.');
-  return { name: output.name, path: target, bytes: info.size, stats:output.stats, sync: { corrected: clock.corrected, warnings: clock.warnings } };
+  const { corrected, warnings, videoDeltaMs, tracks } = clock;
+  return { name: output.name, path: target, bytes: info.size, stats:output.stats,
+    sync: { corrected, warnings, videoDeltaMs, tracks, longestGap: session.longestGap } };
 }
 
 async function removeScratch(session) {
@@ -521,6 +523,11 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
       if (session.busy || session.outputs.some(output => output.streams.some(stream => stream.busy))) throw new RequestError('Идёт запись данных.', 409);
       session.busy = true;
       session.activeMs = typeof data?.activeMs === 'number' ? Math.max(0, data.activeMs) : 0;
+      const gap = data?.longestGap;
+      if (Number.isFinite(gap?.ms) && Number.isFinite(gap.at) && gap.at >= 0 &&
+          gap.ms >= Math.max(100, 3000 / session.fps) && gap.at + gap.ms <= session.activeMs + 1) {
+        session.longestGap = { at: Math.round(gap.at), ms: Math.round(gap.ms) };
+      }
       const results = [];
       try {
         await Promise.all(session.outputs.map(async output => {
@@ -531,17 +538,21 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
         for (const [index, output] of session.outputs.entries()) {
           const timing = data?.streams?.[index];
           output.streams.forEach((stream, streamIndex) => {
-            stream.offset = Math.min(2500, Number(timing?.[streamIndex]?.offset) || 0);
+            stream.offset = Math.max(0, Math.min(2500, Number(timing?.[streamIndex]?.offset) || 0));
             stream.codec = timing?.[streamIndex]?.codec === 'h264' ? 'h264' : 'vp8';
           });
           try {
             if (output.encodingError) throw output.encodingError;
             if (output.encoding?.encoder==='gpu_h264') {
-              const {frames,dropped}=data.gpuStats?.[index] ?? {};
+              const {frames,dropped,durationMs}=data.gpuStats?.[index] ?? {};
               if (output.streams[0].codec!=='h264' || !Number.isSafeInteger(frames) || frames<1 ||
                   !Number.isSafeInteger(dropped) || dropped<0) throw Error('Некорректная запись GPU H.264.');
               output.stats={encoder:'GPU H.264',frames,dropped,repeated:0};
+              if (Number.isFinite(durationMs) && durationMs > 0 &&
+                  Math.abs(durationMs - (frames + dropped) * 1000 / session.fps) < 1)
+                output.stats.durationMs = durationMs;
             }
+            if (output.stats?.durationMs) output.streams[0].durationMs = output.stats.durationMs;
             results.push(await mux(ffmpeg.path, session, output, index));
           }
           catch (error) { results.push({ name: output.name, error: error.message, scratch: session.scratch }); }

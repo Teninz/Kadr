@@ -98,6 +98,10 @@ export class GpuRecorder extends EventTarget {
   #bytes=0;
   #description;
   #lastTimestamp=-1;
+  get durationMs() {
+    if (this.#lastTimestamp < 0 || this.#base == null || this.frames !== this.#submitted) return undefined;
+    return (this.#lastTimestamp - this.#base) / 1000 + 1000 / this.settings.fps;
+  }
   #priming=true;
   #error;
   #stopping=false;

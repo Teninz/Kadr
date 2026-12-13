@@ -142,7 +142,9 @@ export function rawWriter(path, target, profile, {width,height,fps,bitrate}) {
         clearTimeout(timer);
       }
       if (error) throw error;
-      return {encoder:profile.encoder, frames:count, repeated};
+      const stats = {encoder:profile.encoder, frames:count, repeated};
+      if (encoded === count) stats.durationMs = count * 1000 / fps;
+      return stats;
     },
     async cancel() {
       last = null;

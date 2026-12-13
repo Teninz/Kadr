@@ -13,7 +13,7 @@ export function engineConfig() {
   return configuration;
 }
 
-export async function recordingApi(path, { body, json, frame } = {}) {
+export async function recordingApi(path, { body, json, frame, signal } = {}) {
   const config = await engineConfig();
   const headers = { 'X-Workbench-Token': config.token };
   if (frame) {
@@ -24,9 +24,9 @@ export async function recordingApi(path, { body, json, frame } = {}) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(json);
   }
-  const response = await fetch(`/api/${path}`, { method: body === undefined ? 'GET' : 'POST', headers, body });
+  const response = await fetch(`/api/${path}`, { method: body === undefined ? 'GET' : 'POST', headers, body, signal });
   const result = await response.json();
-  if (!response.ok) throw Error(kText(result.error));
+  if (!response.ok) throw Object.assign(Error(kText(result.error)), { status: response.status, original: result.error });
   return result;
 }
 
@@ -215,6 +215,17 @@ class CaptureOutput {
   }
 }
 
+// Measure the render loop separately from encoder drops and repeated frames.
+// Times are relative to the file, so a pause never counts as a stall.
+export function sampleCadence(segment, now) {
+  if (segment.since == null) return;
+  const at = segment.elapsed + now - segment.since;
+  const previous = segment.lastRender ?? segment.elapsed;
+  const gap = at - previous;
+  if (gap > (segment.longestGap?.ms ?? 0)) segment.longestGap = { at: previous, ms: gap };
+  segment.lastRender = at;
+}
+
 export class Recorder {
   phase = 'idle';
   switching = false;
@@ -387,6 +398,7 @@ export class Recorder {
   }
 
   #saveSegment(segment, boundary) {
+    sampleCadence(segment, boundary);
     if (segment.since !== null) segment.elapsed += boundary - segment.since;
     // Stop capture and drain browser chunks at once. Serialize FFmpeg work while the next stage keeps recording.
     const drained = this.#drain(segment).then(() => null, error => error);
@@ -400,8 +412,9 @@ export class Recorder {
         }
         const result = await recordingApi(`takes/${segment.id}/finish`, { json: {
           activeMs: segment.elapsed,
+          longestGap: segment.longestGap,
           streams: segment.outputs.map(output => output.streams.map(({ offset, codec }) => ({ offset, codec }))),
-          gpuStats: segment.outputs.map(({gpu}) => gpu && ({frames:gpu.frames,dropped:gpu.dropped})),
+          gpuStats: segment.outputs.map(({gpu}) => gpu && ({frames:gpu.frames,dropped:gpu.dropped,durationMs:gpu.durationMs})),
         } });
         this.#results.push(...result.results);
         if (segment.error) this.#errors.push(segment.error);
@@ -418,6 +431,7 @@ export class Recorder {
   frame() {
     if (this.phase !== 'recording') return;
     const now = performance.now();
+    sampleCadence(this.#current, now);
     renderBatch(() => {
       for (const output of this.#current?.outputs ?? []) output.frame(now);
     });
@@ -440,6 +454,7 @@ export class Recorder {
     if (this.phase === 'recording') {
       for (const stream of this.#current.started) stream.recorder.pause();
       const now = performance.now();
+      sampleCadence(this.#current, now);
       this.elapsed += now - this.runningSince;
       this.#current.elapsed += now - this.#current.since;
       this.runningSince = this.#current.since = null;

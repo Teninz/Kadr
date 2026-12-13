@@ -71,6 +71,8 @@ test('stage change shares a matching encoder while delayed packets stay with the
   await a.stop();
   assert.equal(a.frames,1);
   assert.equal(b.frames,1);
+  assert.equal(a.durationMs,1000/settings.fps);
+  assert.equal(b.durationMs,1000/settings.fps);
   assert.equal(machines[0].state,'configured');
   b.pause();b.capture({},performance.now()+5000);
   await b.stop();

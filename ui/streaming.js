@@ -78,17 +78,17 @@ export class Streamer {
       job.video?.stop();
       job.mix?.dispose();
       const cancelled = this.phase === 'stopping';
-      if (!cancelled && attempt && this.scheduleRetry(job, error.message)) return;
+      if (!cancelled && attempt && this.scheduleRetry(job, error.original || error.message)) return;
       this.setPhase('idle');
       if (!cancelled) this.reportError(error.message);
     }
   }
 
   scheduleRetry(job, reason) {
-    if (!reason || job.cancelled || (!job.live && !job.attempt) || !(job.attempt < job.profile?.reconnect) ||
+    if (!reason || job.cancelled || job.rejected || (!job.live && !job.attempt) || !(job.attempt < job.profile?.reconnect) ||
         /отклонил|(?:^|\s)ключ(?:а|ом)?(?:\s|[.,:]|$)|не поддерживает|недоступен в этой сборке/i.test(reason)) return false;
     const retry = this.retry = { attempt: job.attempt + 1, limit: job.profile.reconnect,
-      reason, seconds: job.profile.retrySeconds };
+      reason: kText(reason), seconds: job.profile.retrySeconds };
     const until = performance.now() + retry.seconds * 1000;
     retry.timer = setInterval(() => {
       if (this.retry !== retry) return;
@@ -117,9 +117,11 @@ export class Streamer {
 
   async poll(job) {
     try {
-      const status = await recordingApi(`live/${job.id}`);
+      const status = await recordingApi(`live/${job.id}`, { signal: AbortSignal.timeout(3000) });
       if (this.job !== job || job.stopping) return;
+      job.missedPolls = 0;
       if (status.phase === 'failed' || status.phase === 'idle') {
+        job.rejected = status.rejected;
         void this.stop(kText(status.error) || kText('Сервер закрыл трансляцию.'));
         return;
       }
@@ -131,8 +133,15 @@ export class Streamer {
       }
       this.setPhase(status.phase);
     } catch (error) {
-      if (this.job === job && !job.stopping) void this.stop(error.message);
-      return;
+      if (this.job !== job || job.stopping) return;
+      // One missed local status report does not mean FFmpeg stopped publishing.
+      // Encoder failures and failed data writes still take the immediate path.
+      job.missedPolls = (job.missedPolls ?? 0) + 1;
+      if (!job.live || job.missedPolls >= 3 || (error.status >= 400 && error.status < 500)) {
+        void this.stop(error.message);
+        return;
+      }
+      this.onChange();
     }
     job.timer = setTimeout(() => this.poll(job), 850);
   }
@@ -169,6 +178,10 @@ export class Streamer {
       }
       if (failure) for (const stream of streams) stream.discard();
       const result = await recordingApi(`live/${job.id}/stop`, { json: { abort: Boolean(failure) || cancel } });
+      if (result.rejected) {
+        job.rejected = true;
+        if (failure && result.error) failure = kText(result.error);
+      }
       if (!cancel) failure ||= result.error;
     } catch (error) { failure ||= error.message; }
     finally {

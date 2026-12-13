@@ -153,8 +153,10 @@ async function checkServer(label, address, server, handshake = false) {
     error: samples.length === 3 ? '' : error };
 }
 
+const rejectedBroadcast = stderr => /denied|unauthori|invalid.*key|badname|publish.*fail|forbidden/i.test(stderr);
+
 function classify(stderr) {
-  if (/denied|unauthori|invalid.*key|badname|publish.*fail|forbidden/i.test(stderr)) {
+  if (rejectedBroadcast(stderr)) {
     return 'Сервер отклонил эфир. Проверьте ключ и доступ к трансляциям на площадке.';
   }
   if (/connect|network|timed out|broken pipe|input\/output|certificate/i.test(stderr)) {
@@ -343,6 +345,7 @@ export function createStreamingService(vault, twitch) {
         clearInterval(watchdog);
         lines.close();
         session.ended = true;
+        session.rejected = rejectedBroadcast(stderr);
         if (!session.stopping || code !== 0) session.error ||= classify(stderr);
         session.phase = session.error ? 'failed' : 'idle';
         resolve();
@@ -355,7 +358,8 @@ export function createStreamingService(vault, twitch) {
     const session = current;
     if (!session || session.id !== id) throw new StreamError('Сеанс трансляции завершён.', 404);
     const { phase, error, encoder, frames, outMs, kbps, speed } = session;
-    return { phase, error, encoder, frames, outMs, kbps, speed, bufferMs: Math.max(0, session.bufferUntil - Date.now()) };
+    return { phase, error, encoder, frames, outMs, kbps, speed, rejected: Boolean(session.rejected),
+      bufferMs: Math.max(0, session.bufferUntil - Date.now()) };
   }
 
   async function chunk(id, sequence, bytes, vod = false) {

@@ -28,6 +28,8 @@ export function createHistory(path) {
         if (!info?.isFile()) continue;
         batch.push({ id: randomUUID(), date: info.mtimeMs, name: file.name, kind, path: file.path,
           folder: dirname(file.path), bytes: info.size, duration, scene: file.scene, stage: file.stage,
+          stats: file.stats, videoDeltaMs: file.sync?.videoDeltaMs, longestGap: file.sync?.longestGap,
+          tracks: file.sync?.tracks, corrected: file.sync?.corrected,
           warnings: file.sync?.warnings ?? file.warnings ?? [] });
       }
       if (!batch.length) return;

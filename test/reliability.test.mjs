@@ -230,13 +230,19 @@ test('recording history persists the latest 100 successful results across restar
   const history = createHistory(path);
   await Promise.all([
     history.add(Array.from({ length: 100 }, (_, i) => ({ name: String(i), path: video })), 'Запись'),
-    history.add([{ name: 'failed', error: 'failed', path: video }, { name: 'last', path: video }], 'Повтор', 2000),
+    history.add([{ name: 'failed', error: 'failed', path: video }, { name: 'last', path: video,
+      stats: { frames: 40, dropped: 10 }, sync: { tracks: [{track:1, driftMs:123}],
+        longestGap:{at:200,ms:400}, corrected:[{track:1, driftMs:123}], videoDeltaMs:10 } }], 'Повтор', 2000),
   ]);
   const entries = await createHistory(path).list();
   assert.equal(entries.length, 100);
   assert.equal(entries[0].name, 'last');
   assert.equal(entries[0].duration, 2000);
   assert.equal(entries[0].bytes, 4);
+  assert.equal(entries[0].stats.dropped, 10);
+  assert.deepEqual(entries[0].longestGap, {at:200,ms:400});
+  assert.deepEqual(entries[0].corrected, entries[0].tracks);
+  assert.equal(entries[0].videoDeltaMs,10);
   assert.equal(new Set(entries.map(entry => entry.id)).size, 100);
   await assert.rejects(history.preview(video, 'unused'), /недоступен/);
 });

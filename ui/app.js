@@ -12,7 +12,7 @@ import { captureFps, defaultBackground, defaultOutput, formats, frameRates, MAX_
 import { engineConfig, Recorder, recordingApi } from './recording.js';
 import { encodingFor, encodingLabel } from './record-encoders.js';
 import { folderButton, recovering, showRecovery } from './recovery.js';
-import { showHistory } from './history.js';
+import { diagnosticLines, diagnosticWarning, showHistory } from './history.js';
 import { Streamer } from './streaming.js';
 import { audioSyncNotice, readStreaming, streamEncoders, streamEndpoint, streamPlatforms } from './stream-config.js';
 import { canCarryAudio, openSettings, shortcut } from './settings.js';
@@ -2973,7 +2973,8 @@ function updateStreamControls() {
   const platform = streamPlatforms[project.streaming.provider].label + (streamer.job?.archive ? ' · VOD' : '');
   const details = stats ? [platform, stats.outMs > 0 && kFmt`${Math.floor(stats.outMs / 1000)} с`, streamEncoders[stats.encoder], stats.kbps && kFmt`${stats.kbps} кбит/с`,
     stats.speed && stats.speed < .85 && kText('Кодирование отстаёт')].filter(Boolean).join(' · ') : platform;
-  state.textContent = phase === 'live' ? kFmt`В эфире · ${details}`
+  state.textContent = phase === 'live' && streamer.job?.missedPolls ? kText('Проверяю состояние эфира…')
+    : phase === 'live' ? kFmt`В эфире · ${details}`
     : phase === 'retrying' ? kFmt`Обрыв связи · попытка ${streamer.retry.attempt}/${streamer.retry.limit} через ${streamer.retry.seconds} с`
     : phase === 'buffering' ? kFmt`Буфер задержки · ${Math.ceil((stats?.bufferMs ?? (streamer.job?.delay ?? 0) * 1000) / 1000)} с`
       : phase === 'connecting' ? kFmt`Подключение · ${platform}` : phase === 'stopping'
@@ -3593,14 +3594,12 @@ function recordingResult() {
   if (!lastTake) return message(kText('В этом сеансе ещё не было записей.'));
   const fields = lastTake.results.map(file => {
     const line = element('div', 'field');
-    const sync = file.sync?.corrected.map(change => kFmt`Дорожка ${change.track}: скорректировано расхождение ${Math.abs(change.driftMs)} мс.`) ?? [];
-    const stats = file.stats ? [file.stats.encoder + kText(' · кадров ') + file.stats.frames +
-      (file.stats.dropped!=null ? kText(' · пропущено ') + file.stats.dropped : kText(' · повторено ') + file.stats.repeated)] : [];
-    const detail = file.error ? kFmt`${file.error}\nПромежуточные данные: ${file.scratch}` : [file.path, ...stats, ...sync, ...(file.sync?.warnings ?? [])].join('\n');
+    const report = [...diagnosticLines(file.stats, file.sync), ...(file.sync?.warnings ?? []).map(diagnosticWarning)];
+    const detail = file.error ? kFmt`${file.error}\nПромежуточные данные: ${file.scratch}` : [file.path, ...report].join('\n');
     const value = element('textarea');
     value.value = detail;
     value.readOnly = true;
-    value.rows = file.error || sync.length || file.sync?.warnings.length ? 4 : 2 + stats.length;
+    value.rows = file.error ? 4 : Math.min(9, 2 + report.length);
     const title = [file.index ? String(file.index).padStart(3, '0') : '', file.scene, file.stage, file.name].filter(Boolean).join(' · ');
     value.setAttribute('aria-label', title);
     line.append(element('strong', '', title), value);

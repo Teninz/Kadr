@@ -1,4 +1,4 @@
-import { kText } from './i18n.js';
+import { kText, kFmt } from './i18n.js';
 import { engineConfig, recordingApi } from './recording.js';
 import { folderButton } from './recovery.js';
 
@@ -10,10 +10,51 @@ function node(tag, name, text = '') {
   return el;
 }
 
-function details(item) {
-  const seconds = Math.round(item.duration / 1000);
-  const duration = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+function timestamp(seconds) {
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
+}
+
+// Reports in the local history may have been written in a previous session.
+export function diagnosticWarning(text) {
+  let match = /^Дорожка (\d+) расходится с видео на (\d+) мс\./.exec(text);
+  if (match) return kFmt`Дорожка ${match[1]} расходится с видео на ${match[2]} мс. Проверьте этот файл.`;
+  match = /^Не удалось измерить длину аудиодорожки (\d+)\./.exec(text);
+  if (match) return kFmt`Не удалось измерить длину аудиодорожки ${match[1]}.`;
+  match = /^Пропущено кадров GPU: (\d+)\./.exec(text);
+  if (match) return kFmt`Пропущено кадров GPU: ${match[1]}. Уменьшите FPS или число записей.`;
+  match = /^Повторено кадров: (\d+) из (\d+)\./.exec(text);
+  if (match) return kFmt`Повторено кадров: ${match[1]} из ${match[2]}. Проверьте нагрузку или снизьте FPS.`;
+  return kText(text);
+}
+
+export function diagnosticLines(stats, sync) {
+  const lines = [];
+  if (stats) {
+    const dropped = stats.dropped != null;
+    const count = dropped ? stats.dropped : stats.repeated;
+    const total = stats.frames + (dropped ? count : 0);
+    const ratio = count && total ? ' (' + (100 * count / total).toFixed(2) + '%)' : '';
+    lines.push(stats.encoder + kText(' · кадров ') + stats.frames +
+      (dropped ? kText(' · пропущено ') : kText(' · повторено ')) + count + ratio);
+  }
+  const gap = sync?.longestGap;
+  if (gap) {
+    const at = timestamp(Math.floor(gap.at / 1000));
+    lines.push(kFmt`Задержка отрисовки ${gap.ms} мс на ${at}`);
+  }
+  const signed = n => (n > 0 ? '+' : '') + n;
+  if (Number.isFinite(sync?.videoDeltaMs)) lines.push(kFmt`Видео относительно таймера: ${signed(sync.videoDeltaMs)} мс`);
+  for (const { track, driftMs } of sync?.tracks ?? []) {
+    lines.push(sync.corrected?.some(change => change.track === track)
+      ? kFmt`Дорожка ${track} до коррекции: ${signed(driftMs)} мс`
+      : kFmt`Дорожка ${track} относительно таймера: ${signed(driftMs)} мс`);
+  }
+  return lines;
+}
+
+function details(item) {
+  const duration = timestamp(Math.round(item.duration / 1000));
   const date = new Date(item.date).toLocaleString(globalThis.document?.documentElement?.lang || 'ru-RU', { dateStyle: 'short', timeStyle: 'short' });
   const size = item.bytes < 1048576 ? Math.ceil(item.bytes / 1024) + kText(' КБ') : (item.bytes / 1048576).toFixed(1) + kText(' МБ');
   return [date, item.duration && duration, item.path.endsWith('.m3u8') ? kText('HLS · плейлист ') + size : size].filter(Boolean).join(' · ');
@@ -48,11 +89,23 @@ export function showHistory(openDialog) {
     const controls = node('div', 'recovery-actions');
     controls.append(view);
     if (window.kadrDesktop) controls.append(folderButton(item.folder));
-    player.append(node('span', '', item.path.split('.').at(-1).toUpperCase()));
-    preview.append(player, label, node('div', '', details(item)), controls, path);
-    for (const warning of item.warnings) preview.append(node('div', 'take-warning', warning));
+    const format = item.path.split('.').at(-1).toUpperCase();
+    player.hidden = true;
+    preview.append(label, node('div', '', format + ' · ' + details(item)), controls, player);
+    for (const warning of item.warnings ?? []) preview.append(node('div', 'take-warning', diagnosticWarning(warning)));
+    const lines = diagnosticLines(item.stats, item);
+    if (lines.length) {
+      const report = node('details', 'history-report');
+      report.open = Boolean(item.warnings?.length || item.longestGap || item.corrected?.length);
+      report.append(node('summary', '', kText('Кадры и синхронизация')));
+      for (const text of lines) report.append(node('div', '', text));
+      preview.append(report);
+    }
+    preview.append(path);
+    preview.scrollTop = 0;
     view.onclick = async () => {
       view.disabled = true;
+      player.hidden = false;
       controller = new AbortController();
       const { signal } = controller;
       player.textContent = kText('Готовлю фрагмент…');
@@ -82,6 +135,7 @@ export function showHistory(openDialog) {
     info.textContent = items.length ? kText('Показано ') + matches.length + kText(' из ') + items.length + kText(' · Последние 100 файлов') : kText('Здесь появятся записи, повторы и восстановленные файлы.');
     list.replaceChildren(...matches.map(item => {
       const row = node('button', 'history-row');
+      if (item.warnings?.length) row.append(node('small', 'take-warning', kFmt`Есть предупреждения · ${item.warnings.length}`));
       row.append(node('small', '', [item.kind, item.scene, item.stage].filter(Boolean).join(' / ')),
         node('strong', '', item.name), node('small', 'settings-note', details(item)));
       row.onclick = () => show(item, row);
