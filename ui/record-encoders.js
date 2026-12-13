@@ -3,6 +3,7 @@ const codecs = { h264:'H.264', hevc:'HEVC (H.265)', av1:'AV1' };
 export const hardware = Object.keys(devices).flatMap(device => Object.keys(codecs).map(codec => codec + '_' + device));
 export const encoderNames = {
   auto:'Совместимый · Chromium / x264',
+  gpu_h264:'GPU · H.264 с холста',
   ...Object.fromEntries(hardware.map(id => {
     const [codec, device] = id.split('_');
     return [id, devices[device] + ' · ' + codecs[codec]];
@@ -14,6 +15,7 @@ export const rateModes = {
   cqp:'CQP · постоянный квантователь', crf:'CRF · постоянное качество',
 };
 export function modesFor(id) {
+  if (id==='gpu_h264') return ['vbr','cbr'];
   return id === 'libx264' ? ['vbr','cbr','crf','cqp'] : ['vbr','cbr','cqp'];
 }
 export function qualityLimit(id) {

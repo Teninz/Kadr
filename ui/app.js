@@ -102,6 +102,7 @@ function readProject(input) {
       color: color(source.color, '#ffffff'), size: clamp(number(source.size, 90), 12, 400),
       ...audioProperties(source), ...transformProperties(source), ...visualFilters(source), ...groupFields(source),
       obsVideo:readObsStack(source.obsVideo),
+      obsNativeOnly:source.obsNativeOnly===true,
       visible: source.visible !== false, locked: source.locked === true,
       captureAudio: source.captureAudio === true,
       ...(source.type === 'application' ? { kind: 'application',
@@ -214,6 +215,8 @@ const transitionBuffers = new WeakMap();
 let stopRenderTimer;
 let renderRate;
 let lastPreviewFrame = -Infinity;
+let reducedPreviewUntil = 0;
+let renderedProgram = null;
 let submitDialog;
 let disposeDialog;
 let drag;
@@ -1675,27 +1678,36 @@ function drawProgram() {
 function frame(forcePreview = false, capture = true) {
   const canvas = activeCanvas();
   const now = performance.now();
-  const previewDue = forcePreview || now - lastPreviewFrame >= 1000 / 60 - 0.5;
+  const previewInterval = 1000 / (recorder.phase==='recording' && now<reducedPreviewUntil ? 30 : 60);
+  const previewDue = forcePreview || now >= lastPreviewFrame + previewInterval - 1;
   const streamDue = capture && streamer.due(now);
-  const transitioning = ((previewDue && !canvas) || streamDue || (studio && recorder.phase === 'recording')) && drawProgram();
+  const needsProgram = (previewDue && !canvas) || streamDue || (studio && recorder.phase === 'recording');
+  const transitioning = needsProgram && drawProgram();
   if (previewDue) {
-    lastPreviewFrame = now;
+    // Keep the cadence across timer jitter without accumulating overdue frames.
+    lastPreviewFrame = forcePreview || now-lastPreviewFrame>2*previewInterval
+      ? now : lastPreviewFrame + previewInterval;
     if (canvas) {
       drawCanvasVideo(previewContext, canvas, canvasComposition);
       paintCanvasDrawings(previewContext, outputDrawingOwners(canvas), canvas.recordDrawings);
     } else {
       const shown = program();
-      copyProgram(outputContext, mainCanvas(shown).background);
-      if (!transitioning) paintCanvasDrawings(outputContext, [shown], mainCanvas(shown).recordDrawings);
+      const target = studio ? outputContext : previewContext;
+      copyProgram(target, mainCanvas(shown).background);
+      if (!transitioning) paintCanvasDrawings(target, [shown], mainCanvas(shown).recordDrawings);
       if (studio) {
         const draft = selected();
         draw(previewContext, draft, mainCanvas(draft).background);
         paintCanvasDrawings(previewContext, [draft], mainCanvas(draft).recordDrawings);
       }
-      else previewContext.drawImage(output, 0, 0);
     }
   }
-  if (capture) recorder.frame();
+  if (capture) {
+    // Reuse only the clean base from this exact tick. Annotations belong
+    // to individual outputs and must never leak from the editor preview.
+    renderedProgram = needsProgram && !transitioning ? program() : null;
+    try { recorder.frame(); } finally { renderedProgram = null; }
+  }
   if (streamDue) streamer.frame(now);
 }
 
@@ -1718,7 +1730,8 @@ function configureCanvas() {
 }
 
 function scheduleFrames() {
-  const captureRate = captureFps(project.settings, stageCanvases(selected()).length);
+  const canvases = stageCanvases(selected());
+  const captureRate = captureFps(project.settings, canvases.length,canvases,project.recording);
   const fps = Math.max(captureRate, streamer.fps);
   $('fps').title = captureRate < project.settings.fps
     ? `Цель ${project.settings.fps} FPS. Лимит захвата для этого разрешения и числа файлов — ${captureRate} FPS.`
@@ -2136,12 +2149,15 @@ function videoFiltersDialog(source) {
     formGrid(field('Цвет', color), field('Допуск, %', tolerance), field('Смягчение, %', feather), field('Подавление оттенка, %', spill)));
   chroma.hidden = ['text', 'color'].includes(source.type);
   const obs = filterEditor(source,'video');
+  const nativeOnly = input('checkbox', source.obsNativeOnly===true);
+  obs.element.insertBefore(field('Всегда использовать оригинальные фильтры libobs',nativeOnly),obs.element.querySelector('.obs-packages'));
   openDialog(`Фильтры · ${source.name}`, [
     obs.element,
     formGrid(...controls.map(([, label, , input]) => field(label, input))), chroma,
   ], () => {
     const finish = startEdit('Фильтры', false, null);
     source.obsVideo = obs.read();
+    source.obsNativeOnly = nativeOnly.checked;
     Object.assign(source, visualFilters({ ...Object.fromEntries(controls.map(([key, , scale, input]) => [key, input.valueAsNumber / scale])),
       key: key.checked, keyColor: color.value, keyTolerance: tolerance.valueAsNumber / 100, keySmoothness: feather.valueAsNumber / 100, keySpill: spill.valueAsNumber / 100 }));
     finish();
@@ -3151,6 +3167,9 @@ function recordingPlans(scene, stage) {
       if (item.kind === 'program' && recordingTransition?.to === scene) {
         animating = renderSceneTransition(context, scene, item.background, recordingTransition);
         if (!animating) recordingTransition = undefined;
+      } else if (item.kind==='program' && renderedProgram===scene && item.background===mainCanvas(scene).background &&
+          canvas.width===programContent.width && canvas.height===programContent.height) {
+        copyProgram(context,item.background);
       } else drawCanvasVideo(context, item);
       if (!animating && item.recordDrawings) paintCanvasDrawings(context, outputDrawingOwners(item), true);
     } };
@@ -3159,12 +3178,12 @@ function recordingPlans(scene, stage) {
 
 function prepareStageRecording(scene, stage) {
   const plans = recordingPlans(scene, stage);
-  const rates = bitratePlan(project.settings, project.recording, plans.map(plan => plan.tracks.length));
+  const rates = bitratePlan(project.settings, project.recording, plans.map(plan => plan.tracks.length),plans);
   return {
     plans, details: { scene: { id: scene.id, name: scene.name }, stage: stage.name },
     bytesPerSecond: rates.total * 125,
     risk: rates.notices.find(notice => notice.level === 'load')?.text ?? '',
-    settings: { ...project.settings, ...project.recording, fps: captureFps(project.settings, plans.length), bitrate: rates.videoRate, audioRate: rates.audioRate },
+    settings: { ...project.settings, ...project.recording, fps: rates.limit, bitrate: rates.videoRate, audioRate: rates.audioRate },
   };
 }
 
@@ -3261,7 +3280,7 @@ async function record(direct = false) {
     if (selected() !== scene || currentStage(scene) !== stage || $('dialog').open || $('settings-dialog').open ||
         project.recording.directory !== folder) throw Error('Условия записи изменились. Повторите запуск записи.');
     const check = checkAudio(scene, stage);
-    const rate = bitratePlan(project.settings, project.recording, check.counts).total * 125;
+    const rate = bitratePlan(project.settings, project.recording, check.counts,canvases).total * 125;
     if (disk && disk.free - disk.pending >= rate * 2 * 900 && !check.risk && !missingAudio(inputs).length) {
       return launch(folder);
     }
@@ -3283,7 +3302,7 @@ async function record(direct = false) {
     row.append(title, element('span', 'record-start-format', format));
     outputs.append(row);
   }
-  const fps = captureFps(project.settings, canvases.length);
+  const fps = captureFps(project.settings, canvases.length,canvases,project.recording);
   const mode = `${project.settings.outputWidth} × ${project.settings.outputHeight} · ${fps} FPS`;
   summary.append(element('strong', 'record-start-path', `${scene.name} / ${stage.name}`),
     element('div', 'record-start-label', mode + (fps < project.settings.fps ? ' · ограничение захвата' : '')), outputs);
@@ -3306,7 +3325,7 @@ async function record(direct = false) {
   configure.disabled = streamer.phase !== 'idle';
   configure.onclick = () => { closeDialog(); settings('parallel', checkAudio(scene, stage).affectedId ?? canvases[0].id); };
   const space = element('div', 'settings-note');
-  const rates = bitratePlan(project.settings, project.recording, review.counts);
+  const rates = bitratePlan(project.settings, project.recording, review.counts,canvases);
   const perHour = rates.total * 3600 / 8_000_000;
   let spaceTimer;
   function checkSpace() {
@@ -3422,7 +3441,8 @@ function recordingResult() {
   const fields = lastTake.results.map(file => {
     const line = element('div', 'field');
     const sync = file.sync?.corrected.map(change => `Дорожка ${change.track}: скорректировано расхождение ${Math.abs(change.driftMs)} мс.`) ?? [];
-    const stats = file.stats ? [file.stats.encoder + ' · кадров ' + file.stats.frames + ' · повторено ' + file.stats.repeated] : [];
+    const stats = file.stats ? [file.stats.encoder + ' · кадров ' + file.stats.frames +
+      (file.stats.dropped!=null ? ' · пропущено ' + file.stats.dropped : ' · повторено ' + file.stats.repeated)] : [];
     const detail = file.error ? `${file.error}\nПромежуточные данные: ${file.scratch}` : [file.path, ...stats, ...sync, ...(file.sync?.warnings ?? [])].join('\n');
     const value = element('textarea');
     value.value = detail;
@@ -3444,6 +3464,7 @@ function showLoad() {
   const labels = [...new Set(encoders.map(item => item.label))];
   badge.textContent = labels.length > 1 ? 'Кодировщики · ' + encoders.length : labels[0] ?? '';
   badge.title = encoders.map(item => item.name + ' · ' + item.label +
+    (item.frames!=null ? ' · кадров ' + item.frames + ' · пропущено ' + item.dropped : '') +
     (item.repeated ? ' · повторено кадров ' + item.repeated : '')).join('\n');
   const visible = project.recording.showLoad;
   $('toggle-load').setAttribute('aria-pressed', visible);
@@ -3456,15 +3477,17 @@ function showLoad() {
   const high = limits.filter(([, value]) => value >= 85).map(([label, value]) => `${label} ${value}%`);
   const slow = recorder.phase === 'recording' && recorder.actualFps !== null && recorder.actualFps < project.settings.fps * 0.84;
   const limit = renderRate < project.settings.fps;
+  const reduced = recorder.phase==='recording' && performance.now()<reducedPreviewUntil;
   const details = diskWarning ? diskWarning : high.length ? `Высокая нагрузка: ${high.join(', ')}`
     : limit ? `Лимит захвата ${renderRate} из ${project.settings.fps} FPS`
       : slow ? `Холст рисует ${recorder.actualFps.toFixed(0)} из ${project.settings.fps} кадр/с`
-        : captureRisk ? 'Высокая нагрузка при выбранных настройках' : '';
+        : reduced ? 'Предпросмотр временно до 30 FPS' : captureRisk ? 'Высокая нагрузка при выбранных настройках' : '';
   $('load-warning').hidden = (recorder.phase === 'idle' && streamer.phase === 'idle') || !details;
   $('load-warning').title = details;
   if ($('load-warning').textContent !== details) $('load-warning').textContent = details;
   $('load-warning').title = [details, captureRisk].filter(Boolean).join('\n');
-  const fps = recorder.phase === 'recording' && recorder.actualFps !== null ? `${recorder.actualFps.toFixed(0)} / ${project.settings.fps} FPS` : `${project.settings.fps} FPS`;
+  const fps = (recorder.phase === 'recording' && recorder.actualFps !== null ? `${recorder.actualFps.toFixed(0)} / ${project.settings.fps} FPS` : `${project.settings.fps} FPS`) +
+    (reduced ? ' · просмотр 30' : '');
   if ($('fps').textContent !== fps) $('fps').textContent = fps;
 }
 
@@ -3473,7 +3496,14 @@ async function pollLoad() {
   pollingLoad = true;
   try { loadSample = await recordingApi('load'); }
   catch { loadSample = undefined; }
-  finally { pollingLoad = false; showLoad(); }
+  finally {
+    if (recorder.phase==='recording' && renderRate>30 &&
+        (loadSample?.cpu>=88 || loadSample?.gpu>=88 ||
+          (recorder.actualFps!==null && recorder.actualFps<renderRate*.9))) reducedPreviewUntil=performance.now()+9000;
+    if (recorder.phase!=='recording') reducedPreviewUntil=0;
+    pollingLoad = false;
+    showLoad();
+  }
 }
 
 function toggleLoad() {

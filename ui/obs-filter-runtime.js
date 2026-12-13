@@ -1,3 +1,5 @@
+import { createGpuFilters, gpuPlan } from './gpu-filters.js';
+
 const video = new Map();
 const signatures = new WeakMap();
 const worklets = new WeakMap();
@@ -8,7 +10,8 @@ function report(error) {
 }
 function close(item) {
   item.closed = true;
-  bridge().closeObsSource(item.handle);
+  if (item.handle) bridge().closeObsSource(item.handle);
+  item.gpu?.dispose();
   item.detach?.();
 }
 function start(kind,chain,w,h) {
@@ -41,17 +44,47 @@ export function filteredFrame(source,node,paint) {
   // Studio mode may have both a pending edit and an on-air version of the
   // same source. Keep their graphs independent until the old one is idle.
   if (!signatures.has(source.obsVideo)) signatures.set(source.obsVideo,JSON.stringify(chain));
-  const key=source.id+':'+w+'x'+h+':'+signatures.get(source.obsVideo);
+  const key=source.id+':'+source.type+':'+width+'x'+height+(source.obsNativeOnly?':native:':':auto:')+signatures.get(source.obsVideo);
   let item=video.get(key);
   if (!item || (item.closed && item.entries!==source.obsVideo)) {
-    item=start('video',chain,w,h);
     const canvas=()=>Object.assign(document.createElement('canvas'),{width:w,height:h});
-    Object.assign(item,{entries:source.obsVideo,output:canvas(),busy:0,sequence:0,displayed:0,
-      input:canvas().getContext('2d',{willReadFrequently:true})});
+    let gpu;
+    if (!source.obsNativeOnly) {
+      try { gpu=createGpuFilters(gpuPlan(chain),w,h); } catch { gpu=null; }
+    }
+    item={entries:source.obsVideo,gpu,busy:0,sequence:0,displayed:0};
+    item.fallback=()=>{
+      item.gpu?.dispose();
+      item.gpu=null;
+      Object.assign(item,start('video',chain,w,h),{output:canvas(),
+        input:canvas().getContext('2d',{willReadFrequently:true})});
+      item.ready.then(()=>{item.active=true;},e=>{if(!item.closed){close(item);report(e);}});
+    };
+    if (!gpu) item.fallback();
+    else if (generated || width!==w || height!==h) item.input=canvas().getContext('2d');
     video.set(key,item);
-    item.ready.then(()=>{item.active=true;},e=>{if(!item.closed){close(item);report(e);}});
   }
   item.last=now;
+  if (item.gpu) {
+    // Reuse a completed render across preview and parallel files. Generated
+    // sources are static until a property changes, including in Studio mode.
+    const stamp=generated ? JSON.stringify([source.type,source.color,source.text,source.size,source.textAlign,source.h]) : null;
+    if (item.gpuReady && !item.gpu.lost() && (generated ? stamp===item.stamp : now-item.sent<8)) return item.gpu.canvas;
+    try {
+      const ctx=item.input;
+      if (ctx) {
+        ctx.clearRect(0,0,w,h);
+        if (generated) paint(ctx); else ctx.drawImage(node,0,0,w,h);
+      }
+      if (item.gpu.draw(ctx?.canvas ?? node)) {
+        item.sent=now;
+        item.gpuReady=true;
+        item.stamp=stamp;
+        return item.gpu.canvas;
+      }
+    } catch { /* Reopen the entire chain in libobs on upload failure. */ }
+    item.fallback();
+  }
   if (item.active && !item.closed && item.busy<2 && (!item.sent || now-item.sent>=1000/60-1)) {
     item.sent=now;
     item.busy++;

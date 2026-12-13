@@ -8,7 +8,7 @@ const run = promisify(execFile);
 // The renderer only supplies a profile, never FFmpeg switches or executable names.
 export function videoArgs(profile, fps, bitrate) {
   const {encoder:id, rateControl:mode, quality} = readEncoding(profile);
-  if (id === 'auto') throw Error('Требуется выбор кодировщика.');
+  if (id === 'auto' || id==='gpu_h264') throw Error('Требуется выбор кодировщика FFmpeg.');
   const args = ['-c:v', id, '-g', String(Math.max(1,Math.round(fps * 2)))];
   const device = id.split('_')[1];
   if (device === 'nvenc') args.push('-preset','p4','-rc',mode === 'cqp' ? 'constqp' : mode);
@@ -43,9 +43,9 @@ export function checkedProfiles(data) {
     if (!Object.hasOwn(formats,out.format)) throw Error('Проверьте формат файла.');
     const issue = formatError(profile.encoder,out.format);
     if (issue) throw Error(issue);
-    return profile;
+    return profile.encoder==='gpu_h264' ? null : profile;
   });
-  if (profiles.some(Boolean) && (![width,height].every(x => Number.isInteger(x) && x >= 64 && x <= 3840 && x % 2 === 0)
+  if ((profiles.some(Boolean) || outputs.some(o=>o.encoder==='gpu_h264')) && (![width,height].every(x => Number.isInteger(x) && x >= 64 && x <= 3840 && x % 2 === 0)
     || width * height > 3840 * 2160 || !validFps(fps) || !Number.isInteger(bitrate) || bitrate < MIN_VIDEO_RATE || bitrate > MAX_VIDEO_RATE))
     throw Error('Проверьте размеры, FPS и битрейт записи.');
   return profiles;

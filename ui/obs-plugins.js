@@ -154,7 +154,7 @@ export function filterEditor(source,kind) {
         }
         if(group.childElementCount) select.append(group);
       }
-      status.textContent = kind==='audio' ? 'Порядок сверху вниз. Обработка добавляет задержку звука. При сбое звук пойдёт без фильтров OBS.' : 'Порядок сверху вниз. Обработка в SDR до 1920 × 1080. При загрузке и ошибке фильтра слой скрыт.';
+      status.textContent = kind==='audio' ? 'Порядок сверху вниз. Обработка добавляет задержку звука. При сбое звук пойдёт без фильтров OBS.' : 'Автоускорение GPU для цветокоррекции, резкости и ключей до 1920 × 1080 SDR. Если цвет или границы маски изменились, включите оригинальную обработку. Остальные цепочки используют libobs.';
       count();
     } catch (error) { initialized=false;status.textContent=error.message; }
   };

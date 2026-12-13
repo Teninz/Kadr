@@ -2,6 +2,7 @@ import { profileImporter } from './profile-import.js';
 import { audioRates, defaultBackground, defaultOutput, formats, frameRates, MAX_FPS, MAX_OUTPUTS, MAX_TRACKS, MAX_VIDEO_RATE,
   MIN_VIDEO_RATE, readRecording, resolutions, sampleRates, validFps } from './recording-config.js';
 import { engineConfig, recordingApi } from './recording.js';
+import { gpuId,prepareGpuGroup } from './gpu-recording.js';
 import { encoderNames, encodingFor, formatError, hardware, modesFor, qualityLimit, rateModes } from './record-encoders.js';
 import { devicePicker } from './audio-devices.js';
 import { bitratePlan, bitrateProfiles } from './bitrate.js';
@@ -190,6 +191,8 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
         level.max = qualityLimit(id);
         fields.push(field(item.rateControl.toUpperCase() + ' · 1–' + level.max,level));
       }
+      if (id===gpuId) return params.replaceChildren(columns(...fields),note(
+        'Для нескольких холстов. КАДР передаёт на сохранение уже сжатое видео. Видеокарту выбирает система. Для проверки запустите «Проверить холсты вместе».'));
       params.replaceChildren(columns(...fields),note(quality
         ? 'Меньше число — выше качество. Битрейт и размер файла зависят от изображения. Оценка места на диске приблизительная.'
         : 'Битрейт задаётся во вкладке «Вывод». VBR допускает пики до 150% от цели.'));
@@ -212,10 +215,16 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
       status.textContent = 'Проверяю аппаратные кодировщики на тестовых кадрах…';
       try {
         detection ??= recordingApi('recording/encoders',{json:{}});
-        const {available} = await detection;
+        const {available:found} = await detection;
+        const available = [...found];
+        try {
+          const probes = await prepareGpuGroup({width:1280,height:720,fps:30,bitrate:4500},[{encoder:gpuId,rateControl:'vbr'}]);
+          probes[0].close();
+          available.unshift(gpuId);
+        } catch { /* Leave the individual FFmpeg encoders available. */ }
         if (!group.isConnected) return;
         for (const select of body.querySelectorAll('.record-encoder-select')) {
-          for (const option of select.options) if (hardware.includes(option.value)) {
+          for (const option of select.options) if (hardware.includes(option.value) || option.value===gpuId) {
             option.disabled = !available.includes(option.value);
             option.textContent = encoderNames[option.value] + (option.disabled ? ' · недоступен' : '');
           }
@@ -234,10 +243,19 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
       result.textContent = 'Проверяю одновременный запуск…';
       scan.disabled = test.disabled = true;
       try {
-        const {tested} = await recordingApi('recording/test',{json:data});
+        const probes=await prepareGpuGroup(data,outputs);
+        let tested;
+        try {
+          ({tested}=await recordingApi('recording/test',{json:data}));
+          tested.push(...outputs.filter(out=>out.encoder===gpuId).map(()=>encoderNames[gpuId]));
+        } finally {probes.forEach(probe=>probe?.close());}
         if (!result.textContent) return;
         result.dataset.result = 'success';
-        result.textContent = tested.length ? 'Запустились одновременно · ' + tested.join(', ') + '. ' +
+        const summary=[...new Set(tested)].map(label=>{
+          const count=tested.filter(item=>item===label).length;
+          return count>1 ? count+' × '+label : label;
+        });
+        result.textContent = tested.length ? 'Запустились одновременно · ' + summary.join(', ') + '. ' +
           (tested.length < enabled.length ? 'Холсты Chromium в тест не входят. ' : '') +
           'Устойчивый FPS зависит от сцены.' : 'Для проверки выберите аппаратный кодировщик или x264. Холсты Chromium в тест не входят.';
       } catch (e) { result.dataset.result = 'error'; result.textContent = e.message; }

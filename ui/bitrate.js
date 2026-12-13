@@ -9,11 +9,11 @@ export const bitrateProfiles = {
   compact: { title: 'Меньший файл', description: 'Интерфейс, презентации и сцены с умеренным движением.', multiplier: 0.77 },
 };
 
-export function bitratePlan(video, recording, trackCounts) {
+export function bitratePlan(video, recording, trackCounts, canvases) {
   const pixels = (video.outputWidth || video.width) * (video.outputHeight || video.height);
   const counts = trackCounts ?? enabledOutputs(recording).map(output =>
     output.audioMode === 'tracks' ? output.tracks.length : Number(output.audioMode !== 'off'));
-  const limit = captureFps(video, counts.length);
+  const limit = captureFps(video, counts.length, canvases ?? (trackCounts ? [] : enabledOutputs(recording)),recording);
   const pixelsPerSecond = pixels * limit;
   const cadence = limit <= 60 ? Math.max(0.64, limit / 30) : 2 * (limit / 60) ** 0.57;
   const baseline = Math.max(1000, pixels * 30 * cadence * 0.116 / 1000);

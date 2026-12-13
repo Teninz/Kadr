@@ -1,5 +1,6 @@
 import { formats } from './recording-config.js';
 import { encodingLabel } from './record-encoders.js';
+import { GpuRecorder, prepareGpuGroup } from './gpu-recording.js';
 
 let configuration;
 export function engineConfig() {
@@ -54,7 +55,12 @@ export function prepareStream(recorder, route, codec, onError, {
     state.failure = error;
     onError(error);
   };
-  recorder.addEventListener('error', event => fail(event.error));
+  // If the encoder stops, still persist completed AVC packets already in
+  // flight. Storage failures below must abort the queue to preserve ordering.
+  recorder.addEventListener('error', event => {
+    if (recorder instanceof GpuRecorder) onError(event.error);
+    else fail(event.error);
+  });
   recorder.addEventListener('dataavailable', ({ data }) => {
     if (!data.size || state.failure || discarded) return;
     const due = performance.now() + delayMs;
@@ -164,14 +170,17 @@ function rawStream(track, route, settings, plan, onError) {
 }
 
 class CaptureOutput {
-  constructor(media, plan, settings, route, onError) {
+  constructor(media, plan, settings, route, onError, gpu) {
     this.plan = plan;
     this.mixers = [];
     this.streams = [];
     try {
-      this.direct = plan.encoding && plan.encoding.encoder !== 'auto';
-      this.video = plan.canvas.captureStream(this.direct ? 0 : settings.fps).getVideoTracks()[0];
-      if (this.direct) {
+      this.gpu = gpu;
+      this.direct = !gpu && plan.encoding && plan.encoding.encoder !== 'auto';
+      if (!gpu) this.video = plan.canvas.captureStream(this.direct ? 0 : settings.fps).getVideoTracks()[0];
+      if (gpu) {
+        this.streams.push(prepareStream(gpu,route+'/0','h264',onError));
+      } else if (this.direct) {
         this.streams.push(rawStream(this.video,route + '/0',settings,plan,onError));
       } else {
         const [mimeType, codec] = videoProfile();
@@ -190,13 +199,15 @@ class CaptureOutput {
     }
   }
 
-  frame() {
-    this.plan.render?.();
+  frame(now) {
+    if (this.gpu) this.gpu.capture(this.plan,now);
+    else this.plan.render?.();
     if (this.direct) this.video.requestFrame();
     for (const mix of this.mixers) mix.update();
   }
 
   dispose() {
+    this.gpu?.close();
     this.video?.stop();
     for (const mix of this.mixers) mix.dispose();
   }
@@ -223,7 +234,8 @@ export class Recorder {
   }
 
   encoders() {
-    return (this.#current?.outputs ?? []).map(({plan,streams:[video]}) => {
+    return (this.#current?.outputs ?? []).map(({plan,streams:[video],gpu}) => {
+      if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),frames:gpu.frames,dropped:gpu.dropped};
       const label = video.codec === 'raw' ? encodingLabel(plan.encoding) +
         (video.encoded ? '' : ' · запуск…') : video.codec === 'h264' ? 'Chromium · H.264' : 'Chromium · VP8 → x264';
       return {name:plan.name,label,repeated:video.repeated || 0};
@@ -268,12 +280,17 @@ export class Recorder {
         throw Error(`Для «${plan.name}» формат ${formats[plan.format].label} допускает только одну дорожку.`);
       }
     }
-    const result = await recordingApi(`runs/${this.#run.id}/segments`, { json: {
+    const data = {
       ...details, bitrate: settings.bitrate, audioRate: settings.audioRate,
       sampleRate: settings.sampleRate, channels: settings.channels, fps: settings.fps,
       width: plans[0].canvas.width, height: plans[0].canvas.height,
       outputs: plans.map(plan => ({ name: plan.name, format: plan.format, ...plan.encoding, trackNames: plan.tracks.map(track => track.name) })),
-    } });
+    };
+    const gpu = await prepareGpuGroup(data,data.outputs,
+      (this.#current?.outputs ?? []).map(output=>output.gpu).filter(Boolean));
+    let result;
+    try { result = await recordingApi(`runs/${this.#run.id}/segments`, { json:data }); }
+    catch(error) { gpu.forEach(rec=>rec?.close()); throw error; }
     const segment = { ...result, details, outputs: [], started: [], since: null, elapsed: 0 };
     const onError = error => {
       segment.error ??= error.message;
@@ -281,17 +298,18 @@ export class Recorder {
     };
     try {
       for (const [index, plan] of plans.entries()) {
-        segment.outputs.push(new CaptureOutput(media, plan, settings, `takes/${segment.id}/${index}`, onError));
+        segment.outputs.push(new CaptureOutput(media, plan, settings, `takes/${segment.id}/${index}`, onError,gpu[index]));
       }
       return segment;
     } catch (error) {
+      gpu.forEach(rec=>rec?.close());
       await this.#discard(segment);
       throw error;
     }
   }
 
   #begin(segment, paused) {
-    for (const output of segment.outputs) output.frame();
+    for (const output of segment.outputs) if (!output.gpu) output.frame();
     const boundary = performance.now();
     for (const stream of segment.outputs.flatMap(output => output.streams)) {
       stream.offset = performance.now() - boundary;
@@ -300,6 +318,8 @@ export class Recorder {
       if (paused) stream.recorder.pause();
     }
     segment.since = paused ? null : boundary;
+    if (!paused) for (const output of segment.outputs) if (output.gpu) output.frame(boundary);
+    if (segment.error) throw Error(segment.error);
     return boundary;
   }
 
@@ -363,6 +383,7 @@ export class Recorder {
         const result = await recordingApi(`takes/${segment.id}/finish`, { json: {
           activeMs: segment.elapsed,
           streams: segment.outputs.map(output => output.streams.map(({ offset, codec }) => ({ offset, codec }))),
+          gpuStats: segment.outputs.map(({gpu}) => gpu && ({frames:gpu.frames,dropped:gpu.dropped})),
         } });
         this.#results.push(...result.results);
         if (segment.error) this.#errors.push(segment.error);
@@ -377,9 +398,9 @@ export class Recorder {
   }
 
   frame() {
-    for (const output of this.#current?.outputs ?? []) output.frame();
     if (this.phase !== 'recording') return;
     const now = performance.now();
+    for (const output of this.#current?.outputs ?? []) output.frame(now);
     this.#frames++;
     if (now - this.#frameSince >= 2200) {
       this.actualFps = this.#frames * 1000 / (now - this.#frameSince);

@@ -12,10 +12,13 @@ export const validFps = fps => Number.isFinite(fps) && fps >= 1 && fps <= MAX_FP
 export const defaultBackground = '#000000';
 export const validBackground = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
-export function captureFps(video, outputs) {
+export function captureFps(video, outputs, canvases=[], defaults={}) {
   const pixels = (video.outputWidth || video.width) * (video.outputHeight || video.height);
   // Bound the workload sent to MediaRecorder. Excess input can truncate video at stop instead of merely dropping frames.
   const limit = Math.max(1, Math.floor(500_000_000 / (pixels * Math.max(1, outputs))));
+  const direct = outputs>0 && canvases.length===outputs &&
+    canvases.every(item=>(item.encoding?.encoder || item.encoder || defaults.encoder)==='gpu_h264');
+  if (direct && pixels<=1920*1080) return Math.min(video.fps,Math.max(60,limit));
   return Math.min(video.fps, limit);
 }
 

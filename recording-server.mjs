@@ -198,6 +198,8 @@ async function mux(path, session, output, index) {
   args.push('-f', format.muxer, target);
   await processFFmpeg(path, args);
   const info = await stat(target);
+  if (output.stats?.dropped > Math.max(2, output.stats.frames * 0.05))
+    clock.warnings.push('Пропущено кадров GPU: ' + output.stats.dropped + '. Уменьшите FPS или число записей.');
   if (output.stats?.repeated > Math.max(2, output.stats.frames * 0.05))
     clock.warnings.push('Повторено кадров: ' + output.stats.repeated + ' из ' + output.stats.frames + '. Проверьте нагрузку или снизьте FPS.');
   return { name: output.name, path: target, bytes: info.size, stats:output.stats, sync: { corrected: clock.corrected, warnings: clock.warnings } };
@@ -254,6 +256,9 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
       for (const [i,profile] of profiles.entries()) if (profile) {
         outputs[i].encoding = profile;
         outputs[i].writer = rawWriter(ffmpeg.path, outputs[i].streams[0].path, profile, data);
+      }
+      for (const [i,out] of data.outputs.entries()) if (out.encoder==='gpu_h264') {
+        outputs[i].encoding={encoder:'gpu_h264'};
       }
       await writeFile(join(scratch, 'session.json'), JSON.stringify({ stem, segment, outputs: specs }, null, 2), { flush: true });
       await recovery.begin(scratch);
@@ -531,6 +536,12 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
           });
           try {
             if (output.encodingError) throw output.encodingError;
+            if (output.encoding?.encoder==='gpu_h264') {
+              const {frames,dropped}=data.gpuStats?.[index] ?? {};
+              if (output.streams[0].codec!=='h264' || !Number.isSafeInteger(frames) || frames<1 ||
+                  !Number.isSafeInteger(dropped) || dropped<0) throw Error('Некорректная запись GPU H.264.');
+              output.stats={encoder:'GPU H.264',frames,dropped,repeated:0};
+            }
             results.push(await mux(ffmpeg.path, session, output, index));
           }
           catch (error) { results.push({ name: output.name, error: error.message, scratch: session.scratch }); }

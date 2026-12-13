@@ -1,16 +1,16 @@
 {
   "manifest": {
     "schema": 1,
-    "version": "0.27.1",
-    "runtime": "6df4a70c7fa8ddefd94008c89f82669a6108a1d3dc9abcafa0f71cd30beb55d2",
+    "version": "0.29.0",
+    "runtime": "57708d1ec56dde6dcd59583f06981b972b4cc64905caa307bb9354977bb5ea86",
     "ui": {
-      "size": 398370,
-      "sha256": "6494f9e1a54642f539be82a8b3aa50284667b47bde4f5204bbbf597185ac770d"
+      "size": 411995,
+      "sha256": "7c5e44959c4feb2a2e85e972d02cf3d404d19e5cdde3b50cb448dfcc4c94bb5c"
     },
     "setup": {
-      "size": 184081714,
-      "sha256": "d8daa6478b546363f2c3bb116ade0f0e82646344971eb9da1a2c27c70e75407d"
+      "size": 184089212,
+      "sha256": "7ade3ceb84d1dec4053b56d381f8a4d93fca39d01372cd9821864771d42187b0"
     }
   },
-  "signature": "Gxk7PdK+HCOs/wmRUZQaxAd5Ch3M8qMdMW/6+LAPxfDFZllMWMoy+gnixvDSd4K/K8Px8Z3ghf/lwT3DvUThAw=="
+  "signature": "d5rzlV+BtrZgunMTCyKmTKC66KvA0hmM4jWE6nehSKElbxROIif699evZxOPS4Fz3L9Kzxdk1wqkAy8BSG9hDw=="
 }

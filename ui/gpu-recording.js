@@ -1,0 +1,256 @@
+// Encode at the canvas boundary. Only compressed AVC is sent to the local
+// recording service. The system chooses the GPU, independently of FFmpeg.
+export const gpuId = 'gpu_h264';
+const bytes=(...args)=>Uint8Array.of(...args);
+const text=s=>new TextEncoder().encode(s);
+function join(...parts) {
+  const result=new Uint8Array(parts.reduce((size,p)=>size+p.length,0));
+  let offset=0;
+  for(const p of parts){result.set(p,offset);offset+=p.length;}
+  return result;
+}
+function uint(n) {
+  const values=[];
+  do { values.unshift(n%256); n=Math.floor(n/256); } while(n>0);
+  return bytes(...values);
+}
+function size(n) {
+  for(let width=1;width<=4;width++) {
+    const marker=2**(7*width);
+    if(n<marker-1)return uint(marker+n);
+  }
+  throw Error('Слишком большой видеокадр.');
+}
+const tag=(id,data)=>join(uint(id),size(data.length),data);
+const number=(id,n)=>tag(id,uint(n));
+
+// A live Matroska segment needs no seek or end marker. Each cluster carries
+// its own absolute millisecond timestamp so dropping a frame cannot shift audio.
+export function avcHeader({width,height,fps},description) {
+  const app=text('Kadr');
+  return join(
+    tag(0x1a45dfa3,join(number(0x4286,1),number(0x42f7,1),number(0x42f2,4),number(0x42f3,8),
+      tag(0x4282,text('matroska')),number(0x4287,4),number(0x4285,2))),
+    uint(0x18538067),bytes(1,255,255,255,255,255,255,255),
+    tag(0x1549a966,join(number(0x2ad7b1,1000000),tag(0x4d80,app),tag(0x5741,app))),
+    tag(0x1654ae6b,tag(0xae,join(number(0xd7,1),number(0x73c5,1),number(0x83,1),
+      number(0x23e383,Math.round(1e9/fps)),tag(0x86,text('V_MPEG4/ISO/AVC')),
+      tag(0x63a2,description),tag(0xe0,join(number(0xb0,width),number(0xba,height)))))));
+}
+
+export function avcCluster(chunk,base=0) {
+  const time=number(0xe7,Math.round((chunk.timestamp-base)/1000));
+  const block=join(bytes(0xa3),size(chunk.byteLength+4),bytes(0x81,0,0,chunk.type==='key'?128:0));
+  const head=join(uint(0x1f43b675),size(time.length+block.length+chunk.byteLength),time,block);
+  const buffer=new Uint8Array(head.length+chunk.byteLength);
+  buffer.set(head);
+  chunk.copyTo(buffer.subarray(head.length));
+  return buffer;
+}
+
+export function gpuConfig({width,height,fps,bitrate},mode) {
+  const blocks=Math.ceil(width/16)*Math.ceil(height/16);
+  const level=[[3600,108000,'1f'],[5120,216000,'20'],[8192,245760,'28'],
+    [8704,522240,'2a'],[22080,589824,'32'],[36864,983040,'33'],[36864,2073600,'34']]
+    .find(([limit,rate])=>blocks<=limit && blocks*fps<=rate);
+  if(!level || !['vbr','cbr'].includes(mode))throw Error('Для GPU H.264 уменьшите FPS или разрешение и выберите CBR или VBR.');
+  return {codec:'avc1.6400'+level[2],width,height,framerate:fps,bitrate:bitrate*1000,
+    hardwareAcceleration:'prefer-hardware',latencyMode:'realtime',avc:{format:'avc'},
+    bitrateMode:mode==='cbr'?'constant':'variable'};
+}
+
+async function timed(work) {
+  let timer;
+  try {
+    return await Promise.race([work,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('Кодировщик GPU не отвечает.')),10000);
+    })]);
+  } finally {clearTimeout(timer);}
+}
+
+export class GpuRecorder extends EventTarget {
+  state='inactive';
+  frames=0;
+  dropped=0;
+  #encoder;
+  #session;
+  #base;
+  #end=-1;
+  #submitted=0;
+  #drained;
+  #elapsed=0;
+  #since=0;
+  #last=-1;
+  #key=-Infinity;
+  #parts=[];
+  #bytes=0;
+  #description;
+  #lastTimestamp=-1;
+  #priming=true;
+  #error;
+  #stopping=false;
+
+  constructor(settings,mode) {
+    super();
+    this.settings=settings;
+    this.config=gpuConfig(settings,mode);
+  }
+
+  async prepare(pool) {
+    // At a stage boundary the last packets of the old file can arrive
+    // after the next keyframe was submitted. Route by timestamp range.
+    const match=pool.findIndex(rec=>rec.#session && !rec.#error &&
+      rec.#encoder.state==='configured' && JSON.stringify(rec.config)===JSON.stringify(this.config));
+    if(match>=0) {
+      const previous=pool.splice(match,1)[0];
+      this.#session=previous.#session;
+      this.#encoder=previous.#encoder;
+      this.#description=previous.#description;
+      this.#session.owners.add(this);
+      this.#priming=false;
+      return;
+    }
+    if(!globalThis.VideoEncoder || !(await VideoEncoder.isConfigSupported(this.config)).supported)
+      throw Error('GPU H.264 недоступен для этого режима. Выберите другой кодировщик или уменьшите FPS.');
+    const session=this.#session={owners:new Set([this]),last:0};
+    this.#encoder=new VideoEncoder({
+      output:(chunk,meta)=>{
+        for(const rec of session.owners) {
+          if(!rec.#priming && !(chunk.timestamp>=rec.#base && chunk.timestamp<=rec.#end))continue;
+          try {rec.#output(chunk,meta);}
+          catch(error){rec.#fail(error);}
+          break;
+        }
+      },
+      error:error=>{for(const rec of session.owners)rec.#fail(error);},
+    });
+    this.#encoder.configure(this.config);
+    const {width,height}=this.config;
+    const blank=new OffscreenCanvas(width,height);
+    blank.getContext('2d',{alpha:false}).fillRect(0,0,width,height);
+    const sample=new VideoFrame(blank,{timestamp:0});
+    try {this.#encoder.encode(sample,{keyFrame:true});} finally {sample.close();}
+    await timed(this.#encoder.flush());
+    if(this.#error)throw this.#error;
+    if(!this.#description)throw Error('GPU не вернул параметры H.264.');
+    this.#priming=false;
+  }
+
+  #fail(error) {
+    if(this.#error)return;
+    this.#error=error;
+    if(!this.#priming)this.dispatchEvent(Object.assign(new Event('error'),{error}));
+  }
+
+  #output(chunk,meta) {
+    const desc=meta?.decoderConfig?.description;
+    if(desc) {
+      const next=new Uint8Array(desc);
+      if(this.frames && (next.length!==this.#description.length || next.some((v,i)=>v!==this.#description[i])))
+        throw Error('Параметры видеопотока изменились во время записи.');
+      this.#description=next;
+    }
+    if(this.#priming || this.#error)return;
+    if(!this.frames) {
+      if(chunk.type!=='key')throw Error('Первый кадр H.264 должен быть ключевым.');
+      this.#parts.push(avcHeader(this.settings,this.#description));
+    }
+    if(chunk.timestamp<=this.#lastTimestamp)throw Error('Нарушена последовательность кадров GPU.');
+    this.#lastTimestamp=chunk.timestamp;
+    const data=avcCluster(chunk,this.#base);
+    this.#parts.push(data);
+    this.#bytes+=data.length;
+    this.frames++;
+    if(this.frames===this.#submitted)this.#drained?.();
+    if(this.#bytes>=2*1024*1024 || this.#parts.length>=Math.max(1,this.settings.fps/2))this.#emit();
+  }
+
+  #emit() {
+    if(!this.#parts.length)return;
+    const data=new Blob(this.#parts,{type:'video/x-matroska'});
+    this.#parts=[];
+    this.#bytes=0;
+    this.dispatchEvent(Object.assign(new Event('dataavailable'),{data}));
+  }
+
+  start() {
+    if(this.#error)throw this.#error;
+    this.state='recording';
+    this.#since=performance.now();
+  }
+  pause() {
+    this.#elapsed+=performance.now()-this.#since;
+    this.state='paused';
+  }
+  resume() {
+    this.#since=performance.now();
+    this.#key=-Infinity;
+    this.state='recording';
+  }
+  capture(plan,now) {
+    if(this.state!=='recording' || this.#error)return;
+    const {fps}=this.settings;
+    const position=(this.#elapsed+now-this.#since)*fps/1000;
+    // Keep an established cadence across timer jitter. Snap back to the
+    // recording clock after a genuine stall instead of accumulating delay.
+    const next=this.#last+1;
+    const index=position>=next && position-next<.82 ? next : Math.max(0,Math.round(position));
+    if(index<=this.#last || this.#encoder.encodeQueueSize>=6)return;
+    try {
+      plan.render?.();
+      this.#base ??= this.#session.last+Math.round(1e6/fps);
+      const timestamp=Math.round(index*1e6/fps);
+      const frame=new VideoFrame(plan.canvas,{timestamp:this.#base+timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp});
+      const keyFrame=index-this.#key>=fps*2;
+      try {this.#encoder.encode(frame,{keyFrame});} finally {frame.close();}
+      this.#session.last=this.#end=this.#base+timestamp;
+      this.#submitted++;
+      if(keyFrame)this.#key=index;
+      this.dropped+=index-this.#last-1;
+      this.#last=index;
+    } catch(error){this.#fail(error);}
+  }
+  async stop() {
+    if(this.#stopping)return;
+    this.#stopping=true;
+    this.state='inactive';
+    try {
+      const shared=this.#session?.owners.size>1;
+      if(shared && this.frames<this.#submitted && !this.#error) {
+        // A shared flush can stall the next file. Allow the encoder to
+        // deliver late packets naturally, with a bound for missing packets.
+        await new Promise(resolve=>{
+          const timer=setTimeout(resolve,150);
+          this.#drained=()=>{clearTimeout(timer);resolve();};
+        });
+        this.#drained=null;
+      }
+      if(!this.#error && this.#last>=0 && (!shared || this.frames<this.#submitted))
+        await timed(this.#encoder.flush());
+    } catch(error){this.#fail(error);}
+    finally {
+      this.dropped=Math.max(0,this.#last+1-this.frames);
+      this.#emit();
+      this.close();
+      this.dispatchEvent(new Event('stop'));
+    }
+  }
+  close() {
+    if(!this.#session)return;
+    this.#session.owners.delete(this);
+    if(!this.#session.owners.size && this.#encoder && this.#encoder.state!=='closed')this.#encoder.close();
+    this.#session=null;
+  }
+}
+
+// Keep all sessions open together during preflight, including mixed profiles.
+export async function prepareGpuGroup(settings,outputs,pool=[]) {
+  const group=outputs.map(o=>o.encoder===gpuId ? new GpuRecorder(settings,o.rateControl) : null);
+  const checks=await Promise.allSettled(group.map(rec=>rec?.prepare(pool)));
+  const failure=checks.find(check=>check.status==='rejected');
+  if(failure) {
+    group.forEach(rec=>rec?.close());
+    throw Error('Проверка GPU H.264. '+failure.reason.message+' Проверьте число одновременных записей.');
+  }
+  return group;
+}
