@@ -70,7 +70,7 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
   const first = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       close();
-      reject(Error('Плагин OBS не ответил за 15 секунд.'));
+      reject(Error(source === 'game_capture' ? 'Игра не передала кадры. Оставьте игру открытой или выберите режим захвата окна.' : 'Плагин OBS не ответил за 15 секунд.'));
     }, 15000);
     child.stdin.on('error', () => {});
     child.stderr.on('data', chunk => { diagnostics = (diagnostics + chunk).slice(-1500); });
@@ -142,6 +142,23 @@ export function installObsSources(allowed, window, resources, profile) {
   const executable = join(resources, 'ObsSourceHost.exe');
   const storage = join(profile, 'ObsPlugins');
   const runtime = () => obsRuntime(resources);
+  const gamePath = join(resources,'ObsRuntime','core','win-capture');
+  const gamePlugin = { id:'game', dll:join(gamePath,'win-capture.dll'), data:join(gamePath,'data') };
+  let gameChoices = new Set();
+  ipcMain.handle('kadr:direct-games', async event => {
+    if (!allowed(event)) return [];
+    const config = join(storage,'game','config');
+    await mkdir(config,{recursive:true});
+    const probe = hostFrames(executable,await runtime(),gamePlugin,config,'inspect','game_capture','',640,360);
+    try {
+      const {properties} = JSON.parse((await probe.first).toString('utf8'));
+      const choices = properties.find(p => p.name === 'window')?.items ?? [];
+      const result = choices.filter(item => item.value && !item.disabled && typeof item.value === 'string')
+        .map(item => ({id:item.value,name:item.label,kind:'direct'}));
+      gameChoices = new Set(result.map(item => item.id));
+      return result;
+    } finally { probe.close(); }
+  });
   const open = new Map();
   const registering = new Map();
   const entries = async () => {
@@ -279,7 +296,8 @@ export function installObsSources(allowed, window, resources, profile) {
     let settings;
     try {
       const source = options?.source;
-      const plugin = await selectedPlugin(options?.plugin, source);
+      const game = source === 'game_capture' && options.plugin === 'builtin-game';
+      const plugin = game ? gamePlugin : await selectedPlugin(options?.plugin, source);
       const width = options?.width, height = options?.height;
       if (![width, height].every(value => Number.isInteger(value) && value >= 160 && value <= 1920))
         throw Error('Размер кадра источника должен быть от 160 до 1920 пикселей по каждой стороне.');
@@ -288,6 +306,10 @@ export function installObsSources(allowed, window, resources, profile) {
       try { values = JSON.parse(options.settings || '{}'); }
       catch { throw Error('Проверьте JSON настроек источника.'); }
       if (!values || typeof values !== 'object' || Array.isArray(values)) throw Error('Настройки источника должны быть объектом JSON.');
+      if (game) {
+        if (!gameChoices.has(values.window)) throw Error('Откройте игру и выберите её в списке.');
+        values = {capture_mode:'window',window:values.window,priority:1,capture_cursor:values.capture_cursor !== false};
+      }
       const environment = await runtime();
       const config = join(storage, plugin.id, 'config');
       await mkdir(config, { recursive: true });

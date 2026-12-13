@@ -3,6 +3,7 @@ import { mediaSources, packCollection, unpackCollection, remapMedia, retiredImpo
 import { captureFps, defaultBackground, defaultOutput, formats, frameRates, MAX_OUTPUTS, MAX_VIDEO_RATE,
   MIN_VIDEO_RATE, readPresets, readRecording, resolutions, validBackground, validFps } from './recording-config.js';
 import { engineConfig, Recorder, recordingApi } from './recording.js';
+import { encodingFor, encodingLabel } from './record-encoders.js';
 import { folderButton, recovering, showRecovery } from './recovery.js';
 import { showHistory } from './history.js';
 import { Streamer } from './streaming.js';
@@ -101,7 +102,9 @@ function readProject(input) {
       captureAudio: source.captureAudio === true,
       ...(source.type === 'application' ? { kind: 'application',
         appKey: typeof source.appKey === 'string' && /^[A-F0-9]{64}\.\d{1,10}\.\d{16,20}$/.test(source.appKey) ? source.appKey : '' } : {}),
-      gameMode: source.gameMode === 'fullscreen' ? 'fullscreen' : 'window',
+      gameMode: ['direct','fullscreen'].includes(source.gameMode) ? source.gameMode : 'window',
+      gameTarget: typeof source.gameTarget === 'string' ? source.gameTarget.slice(0,2048) : '',
+      gameCursor: source.gameCursor !== false,
       widgetUrl: typeof source.widgetUrl === 'string' ? source.widgetUrl.slice(0, 3000) : '',
       widgetWidth: clamp(number(source.widgetWidth, 800), 160, 1920),
       widgetHeight: clamp(number(source.widgetHeight, 600), 160, 1920),
@@ -2308,7 +2311,8 @@ function editSource(existing, audio = false) {
     size.min = 12;
     size.max = 400;
     const captureAudio = input('checkbox', seed?.captureAudio ?? false);
-    const gameMode = options({ window: 'Оконный / безрамочный', fullscreen: 'Полноэкранный · монитор' }, seed?.gameMode ?? 'window');
+    const gameMode = options({ ...(window.kadrDesktop || seed?.gameMode === 'direct' ? {direct:'DirectX / OpenGL · напрямую (β)'} : {}),
+      window: 'Захват окна', fullscreen: 'Захват всего монитора' }, seed?.gameMode ?? 'window');
     const widgetUrl = input('url', seed?.widgetUrl ?? '');
     widgetUrl.maxLength = 3000;
     widgetUrl.placeholder = 'https://…';
@@ -2346,9 +2350,38 @@ function editSource(existing, audio = false) {
     }
     if (kind === 'color' || kind === 'text') fields.push(field('Цвет', colorInput));
     if (kind === 'text') fields.push(field('Текст', text), formGrid(field('Размер', size), field('Выравнивание', textAlign)));
-    if (kind === 'display' || kind === 'game') fields.push(field('Запросить системный звук', captureAudio));
+    if (kind === 'display') fields.push(field('Запросить системный звук', captureAudio));
     if (kind === 'chat') fields.push(element('p', 'settings-note', 'На холсте появятся сообщения канала, подключённого в панели «Чат Twitch».'));
-    if (kind === 'game') fields.push(field('Режим захвата игры', gameMode));
+    if (kind === 'game') {
+      const target = controls.gameTarget = options({'':'Выберите запущенную игру'});
+      const cursor = controls.gameCursor = input('checkbox',seed?.gameCursor !== false);
+      const direct = element('div','field');
+      const system = field('Запросить системный звук',captureAudio);
+      const info = element('p','settings-note','');
+      const refreshGames = element('button','','Обновить список игр');
+      refreshGames.type = 'button';
+      refreshGames.onclick = async () => {
+        const selected = target.value || seed?.gameTarget;
+        refreshGames.disabled = true;
+        info.textContent = 'Ищу открытые окна…';
+        try {
+          const choices = await window.kadrDesktop.directGames();
+          target.replaceChildren(new Option('Выберите запущенную игру',''),...choices.map(x => new Option(x.name,x.id)));
+          target.value = choices.some(x => x.id === selected) ? selected : '';
+          info.textContent = 'Выберите окно игры DirectX или OpenGL. Совместимость проверяется при подключении. Звук добавьте в микшере через «Звук приложения».';
+        } catch (e) { info.textContent = e.message; }
+        finally { refreshGames.disabled = false; }
+      };
+      direct.append(field('Игра',target),refreshGames,field('Показывать курсор',cursor),info);
+      const update = () => {
+        direct.hidden = gameMode.value !== 'direct';
+        system.hidden = !direct.hidden;
+        if (!direct.hidden) void refreshGames.onclick();
+      };
+      gameMode.addEventListener('change',update);
+      update();
+      fields.push(field('Режим захвата игры',gameMode),direct,system);
+    }
     if (kind === 'browser') fields.push(field('URL страницы или виджета', widgetUrl),
       field('Подключать при запуске', autoConnect),
       formGrid(field('Ширина', widgetWidth), field('Высота', widgetHeight)),
@@ -2391,7 +2424,7 @@ function editSource(existing, audio = false) {
       if (existing?.captureLabel) fields.push(element('p', 'settings-note', `Последний выбор: ${existing.captureLabel}`));
       fields.push(element('p', '', kind === 'system'
         ? 'Выберите экран или вкладку и разрешите передачу звука в окне браузера.'
-        : kind === 'game' ? 'В оконном режиме выберите игру, в полноэкранном — монитор, на котором она открыта.'
+        : kind === 'game' ? 'При прямом захвате программа не переключится на монитор, если игра недоступна.'
           : 'После подтверждения откроется выбор экрана или окна.'));
     }
     details.replaceChildren(...fields);
@@ -2407,6 +2440,14 @@ function editSource(existing, audio = false) {
       deviceId: controls.devices.value, cameraSize: controls.cameraSize.value, cameraFps: Number(controls.cameraFps.value),
       loop: controls.loop.checked, textAlign: controls.textAlign.value,
     };
+    if (kind === 'game') {
+      source.gameTarget = controls.gameTarget.value;
+      source.gameCursor = controls.gameCursor.checked;
+      if (source.gameMode === 'direct') {
+        source.captureAudio = false;
+        source.captureLabel = source.gameTarget ? controls.gameTarget.selectedOptions[0].textContent : '';
+      }
+    }
     if (kind === 'browser' || kind === 'obs-plugin') {
       Object.assign(source, { widgetWidth: controls.widgetWidth.valueAsNumber, widgetHeight: controls.widgetHeight.valueAsNumber });
     }
@@ -2425,7 +2466,7 @@ function editSource(existing, audio = false) {
   const needsConnection = source => liveType(source) || assetType(source.type) || externalVideo(source);
 
   function connectionKey(source) {
-    if (displayType(source)) return JSON.stringify([source.type, source.gameMode, source.captureAudio, desktopChoice?.id]);
+    if (displayType(source)) return JSON.stringify([source.type, source.gameMode, source.gameTarget,source.gameCursor,source.captureAudio, desktopChoice?.id]);
     if (assetType(source.type)) return source.assetId ?? source.type;
     if (localDevice(source)) return JSON.stringify([source.type, source.deviceId, source.cameraSize, source.cameraFps]);
     return JSON.stringify([source.type, source.widgetWidth, source.widgetHeight, source.widgetUrl, source.widgetTransparent,
@@ -2444,6 +2485,10 @@ function editSource(existing, audio = false) {
   }
 
   function requireCapture(source) {
+    if (source.type === 'game' && source.gameMode === 'direct') {
+      if (!source.gameTarget) throw Error('Выберите запущенную игру.');
+      return;
+    }
     if (window.kadrDesktop && !existing && displayType(source) && !desktopChoice) {
       throw Error('Выберите экран или окно в списке.');
     }
@@ -2501,6 +2546,8 @@ function editSource(existing, audio = false) {
 
   async function loadCapture() {
     const version = ++captureListVersion;
+    captureSection.hidden = type.value === 'game' && controls.gameMode.value === 'direct';
+    if (captureSection.hidden) { showCapture(undefined); return; }
     const mode = type.value === 'game' ? (controls.gameMode.value === 'fullscreen' ? 'screen' : 'window') : desktopKind;
     showCapture(undefined);
     captureList.replaceChildren(element('p', '', 'Ищу доступные экраны и окна…'));
@@ -2572,7 +2619,8 @@ function editSource(existing, audio = false) {
     } else if (kind === 'browser' && !staged) {
       await media.connect(source);
     } else if (liveType(source) && (!existing || controls.reconnect.checked || source.deviceId !== existing.deviceId || source.captureAudio !== existing.captureAudio ||
-      (kind === 'game' && source.gameMode !== (existing.gameMode ?? 'window')) ||
+      (kind === 'game' && (source.gameMode !== (existing.gameMode ?? 'window') ||
+        (source.gameMode === 'direct' && (source.gameTarget !== existing.gameTarget || source.gameCursor !== existing.gameCursor)))) ||
       (kind === 'camera' && (source.cameraSize !== (existing.cameraSize ?? '') || source.cameraFps !== (existing.cameraFps ?? 0))))) {
       rememberCapture(source, staged || await media.connect(source, { desktopSource: desktopChoice }));
       source.captureEnabled = true;
@@ -2675,7 +2723,7 @@ function editSource(existing, audio = false) {
   } });
   details.addEventListener('input', event => {
     if (!(previewKey || previewTask) || event.target === controls.file) return;
-    const keys = [controls.captureAudio, controls.gameMode, controls.widgetUrl, controls.widgetWidth, controls.widgetHeight,
+    const keys = [controls.captureAudio, controls.gameMode, controls.gameTarget, controls.gameCursor, controls.widgetUrl, controls.widgetWidth, controls.widgetHeight,
       controls.widgetTransparent, controls.devices, controls.cameraSize, controls.cameraFps];
     if (keys.includes(event.target) || controls.obs?.element.contains(event.target)) clearPreview();
   });
@@ -3035,7 +3083,7 @@ function recordingPlans(scene, stage) {
     if (item.audioMode === 'tracks' && (!tracks.length || tracks.some(track => !track.expected || track.resolveSources().length !== track.expected))) {
       throw Error(`Проверьте источники звука «${title}».`);
     }
-    const details = { name: title, format: item.format || configuration.format, tracks };
+    const details = { name: title, format: item.format || configuration.format, tracks, encoding:encodingFor(item,configuration) };
     const canvas = document.createElement('canvas');
     canvas.width = dimensions.outputWidth;
     canvas.height = dimensions.outputHeight;
@@ -3177,6 +3225,7 @@ async function record(direct = false) {
     const row = element('li');
     const isMain = canvas === mainCanvas(scene);
     const title = element('div', '', isMain ? 'Основной' : canvas.name);
+    title.append(element('small','record-start-format',encodingLabel(encodingFor(canvas,project.recording))));
     if (studio && isMain) title.append(element('small', 'record-start-format', 'Программа · ' + program().name));
     if (isMain && canvas.name !== 'Основной') title.append(element('small', 'record-start-format', `Имя файла · ${canvas.name}`));
     row.append(title, element('span', 'record-start-format', format));
@@ -3303,7 +3352,7 @@ async function startRecording(prepared) {
   const text = failed ? `Сохранено ${saved} из ${result.results.length} · Ошибка записи`
     : saved === 1 ? `Запись сохранена: ${result.results[0].name}` : `Сохранено файлов: ${saved}`;
   const warnings = result.results.reduce((count, file) => count + (file.sync?.warnings.length ?? 0), 0);
-  const status = warnings ? `Проверьте синхронизацию · ${text}` : text;
+  const status = warnings ? `Есть предупреждения · ${text}` : text;
   message(result.error ? `${status} ${result.error}` : status, Boolean(failed || result.error || warnings));
   $('take-links').hidden = false;
   $('take-folder').hidden = !window.kadrDesktop || !result.directory || !saved;
@@ -3321,11 +3370,12 @@ function recordingResult() {
   const fields = lastTake.results.map(file => {
     const line = element('div', 'field');
     const sync = file.sync?.corrected.map(change => `Дорожка ${change.track}: скорректировано расхождение ${Math.abs(change.driftMs)} мс.`) ?? [];
-    const detail = file.error ? `${file.error}\nПромежуточные данные: ${file.scratch}` : [file.path, ...sync, ...(file.sync?.warnings ?? [])].join('\n');
+    const stats = file.stats ? [file.stats.encoder + ' · кадров ' + file.stats.frames + ' · повторено ' + file.stats.repeated] : [];
+    const detail = file.error ? `${file.error}\nПромежуточные данные: ${file.scratch}` : [file.path, ...stats, ...sync, ...(file.sync?.warnings ?? [])].join('\n');
     const value = element('textarea');
     value.value = detail;
     value.readOnly = true;
-    value.rows = file.error || sync.length || file.sync?.warnings.length ? 4 : 2;
+    value.rows = file.error || sync.length || file.sync?.warnings.length ? 4 : 2 + stats.length;
     const title = [file.index ? String(file.index).padStart(3, '0') : '', file.scene, file.stage, file.name].filter(Boolean).join(' · ');
     value.setAttribute('aria-label', title);
     line.append(element('strong', '', title), value);
@@ -3336,6 +3386,13 @@ function recordingResult() {
 }
 
 function showLoad() {
+  const encoders = recorder.encoders();
+  const badge = $('record-encoder');
+  badge.hidden = !encoders.length;
+  const labels = [...new Set(encoders.map(item => item.label))];
+  badge.textContent = labels.length > 1 ? 'Кодировщики · ' + encoders.length : labels[0] ?? '';
+  badge.title = encoders.map(item => item.name + ' · ' + item.label +
+    (item.repeated ? ' · повторено кадров ' + item.repeated : '')).join('\n');
   const visible = project.recording.showLoad;
   $('toggle-load').setAttribute('aria-pressed', visible);
   $('load-data').hidden = !visible;

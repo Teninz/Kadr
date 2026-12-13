@@ -39,5 +39,5 @@ export async function createLocalServer(origin, version, options = {}) {
       'Content-Security-Policy': csp,
     }).end(asset.content);
   });
-  return { server, closeAudio: recordingApi.close };
+  return { server, closeAudio: recordingApi.close, attachVideo: recordingApi.attachVideo };
 }

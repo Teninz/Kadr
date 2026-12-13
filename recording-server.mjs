@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { audioRates, formats, MAX_OUTPUTS, MAX_TRACKS, MAX_VIDEO_RATE, MIN_VIDEO_RATE, sampleRates, validFps } from './ui/recording-config.js';
 import { createAudioService } from './audio-server.mjs';
 import { verifyRecordingClock } from './recording-clock.mjs';
+import { checkedProfiles, detectHardware, testGroup, rawWriter } from './recording-encoders.mjs';
 import { createStreamingService, StreamError } from './streaming-server.mjs';
 import { createTwitchAuth, TwitchError } from './twitch-auth.mjs';
 import { createTwitchLiveTools } from './twitch-live-tools.mjs';
@@ -177,7 +178,7 @@ async function mux(path, session, output, index) {
   }
   args.push('-map', '0:v:0');
   audio.forEach((_, track) => args.push('-map', `${track + 1}:a:0`, `-metadata:s:a:${track}`, `title=${output.trackNames[track]}`));
-  const copy = session.encoder === 'auto' && video.codec === 'h264';
+  const copy = output.encoding || (session.encoder === 'auto' && video.codec === 'h264');
   if (copy) args.push('-c:v', 'copy');
   else args.push('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-b:v', `${session.bitrate}k`, '-threads:v', '3',
     '-enc_time_base:v', 'demux', '-fps_mode', 'passthrough');
@@ -188,6 +189,7 @@ async function mux(path, session, output, index) {
       args.push(`-filter:a:${index}`, `aresample=${session.sampleRate}:async=1000${correction}`);
     }
   }
+  if (output.encoding?.encoder.startsWith('hevc_') && ['mp4','mov'].includes(format.muxer)) args.push('-tag:v','hvc1');
   if (format.flags) args.push('-movflags', format.flags);
   if (format.muxer === 'hls') {
     const segmentPath = `${target.slice(0, -5).replaceAll('%', '%%')}-%05d.ts`;
@@ -196,7 +198,9 @@ async function mux(path, session, output, index) {
   args.push('-f', format.muxer, target);
   await processFFmpeg(path, args);
   const info = await stat(target);
-  return { name: output.name, path: target, bytes: info.size, sync: { corrected: clock.corrected, warnings: clock.warnings } };
+  if (output.stats?.repeated > Math.max(2, output.stats.frames * 0.05))
+    clock.warnings.push('Повторено кадров: ' + output.stats.repeated + ' из ' + output.stats.frames + '. Проверьте нагрузку или снизьте FPS.');
+  return { name: output.name, path: target, bytes: info.size, stats:output.stats, sync: { corrected: clock.corrected, warnings: clock.warnings } };
 }
 
 async function removeScratch(session) {
@@ -221,12 +225,16 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
   let cpuAt = 0;
   let cachedGpu = Promise.resolve({ gpu: null, videoEncoder: null });
   let sampled = 0;
+  let detection;
+  const cancelWriters = session => Promise.all(session.outputs?.map(output => output.writer?.cancel()) ?? []);
 
   async function prepareTake(data, directory, segment) {
     if (!Array.isArray(data?.outputs) || !data.outputs.length || data.outputs.length > MAX_OUTPUTS) {
       throw new RequestError('Включите от одного до пяти холстов.');
     }
     const specs = data.outputs.map(outputSpec);
+    const profiles = checkedProfiles(data);
+    if (profiles.some(Boolean)) await testGroup(ffmpeg.path,data);
     const id = randomUUID();
     const session = { id, directory, busy: true, segment, bytes: 0 };
     sessions.set(id, session);
@@ -243,6 +251,10 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
         fps: validFps(data.fps) ? data.fps : 30,
         bitrate: Math.max(MIN_VIDEO_RATE, Math.min(MAX_VIDEO_RATE, Math.round(Number(data.bitrate) || 6000))),
         encoder: data.encoder === 'libx264' ? 'libx264' : 'auto' });
+      for (const [i,profile] of profiles.entries()) if (profile) {
+        outputs[i].encoding = profile;
+        outputs[i].writer = rawWriter(ffmpeg.path, outputs[i].streams[0].path, profile, data);
+      }
       await writeFile(join(scratch, 'session.json'), JSON.stringify({ stem, segment, outputs: specs }, null, 2), { flush: true });
       await recovery.begin(scratch);
       session.busy = false;
@@ -314,6 +326,16 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
     if (request.headers['x-workbench-token'] !== token || (request.method !== 'GET' && request.headers.origin !== origin)) {
       throw new RequestError('Запрос отклонён.', 403);
     }
+    if (url === '/api/recording/encoders' && request.method === 'POST') {
+      await requireFFmpeg();
+      detection ??= detectHardware(ffmpeg.path).finally(() => { detection = null; });
+      return send(response,200,{available:await detection});
+    }
+    if (url === '/api/recording/test' && request.method === 'POST') {
+      await requireFFmpeg();
+      const data = await jsonBody(request);
+      return send(response,200,{tested:await testGroup(ffmpeg.path,data,24)});
+    }
     if (url === '/api/history' && request.method === 'GET') return send(response, 200, await history.list());
     if (url === '/api/history/preview' && request.method === 'POST') {
       const { id } = await jsonBody(request);
@@ -326,7 +348,8 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
       let path = directoryFor((await jsonBody(request)).directory);
       while (dirname(path) !== path && !existsSync(path)) path = dirname(path);
       const disk = await statfs(path);
-      const pending = [...sessions.values()].reduce((total, entry) => total + entry.bytes, 0);
+      const pending = [...sessions.values()].reduce((total, entry) => total + entry.bytes +
+        (entry.outputs ?? []).reduce((n,out) => n + (out.streams[0].written || 0),0), 0);
       return send(response, 200, { free: disk.bavail * disk.bsize, pending });
     }
     if (url === '/api/unfinished' && request.method === 'POST') {
@@ -470,6 +493,7 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
     if (!session || request.method !== 'POST') throw new RequestError('Запись не найдена.', 404);
     if (session.busy) throw new RequestError('Идёт сохранение записи.', 409);
     if (match[5] === 'abandon') {
+      await cancelWriters(session);
       sessions.delete(session.id);
       return send(response, 200, { scratch: session.scratch });
     }
@@ -479,6 +503,7 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
       }
       session.busy = true;
       try {
+        await cancelWriters(session);
         await removeScratch(session);
         await recovery.finish(session.scratch);
         await rmdir(session.directory).catch(() => {});
@@ -493,13 +518,21 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
       session.activeMs = typeof data?.activeMs === 'number' ? Math.max(0, data.activeMs) : 0;
       const results = [];
       try {
+        await Promise.all(session.outputs.map(async output => {
+          if (!output.writer) return;
+          try { output.stats = await output.writer.finish(session.activeMs); }
+          catch (error) { output.encodingError = error; }
+        }));
         for (const [index, output] of session.outputs.entries()) {
           const timing = data?.streams?.[index];
           output.streams.forEach((stream, streamIndex) => {
             stream.offset = Math.min(2500, Number(timing?.[streamIndex]?.offset) || 0);
             stream.codec = timing?.[streamIndex]?.codec === 'h264' ? 'h264' : 'vp8';
           });
-          try { results.push(await mux(ffmpeg.path, session, output, index)); }
+          try {
+            if (output.encodingError) throw output.encodingError;
+            results.push(await mux(ffmpeg.path, session, output, index));
+          }
           catch (error) { results.push({ name: output.name, error: error.message, scratch: session.scratch }); }
         }
         if (results.every(result => !result.error)) {
@@ -514,18 +547,26 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
         sessions.delete(session.id);
       }
     }
-    const stream = session.outputs[Number(match[2])]?.streams[Number(match[3])];
+    const output = session.outputs[Number(match[2])];
+    const stream = output?.streams[Number(match[3])];
     if (!stream) throw new RequestError('Поток не найден.', 404);
     const sequence = Number(match[4]);
     if (stream.busy || sequence !== stream.sequence) throw new RequestError('Нарушен порядок записи фрагментов.', 409);
     stream.busy = true;
     try {
-      const chunk = await readBody(request, MAX_CHUNK);
+      const writer = match[3] === '0' && output.writer;
+      const chunk = await readBody(request, writer ? 3840 * 2160 * 4 : MAX_CHUNK);
       if (!chunk.length) throw new RequestError('Пустой фрагмент.');
-      await writeFile(stream.path, chunk, { flag: 'a' });
-      session.bytes += chunk.length;
+      let progress;
+      if (writer) {
+        progress = await writer.frame(chunk,request.headers['x-pixel-format'],Number(request.headers['x-frame-index']));
+        if (sequence % 30 === 0) stream.written = (await stat(stream.path).catch(() => null))?.size ?? 0;
+      } else {
+        await writeFile(stream.path, chunk, { flag: 'a' });
+        session.bytes += chunk.length;
+      }
       stream.sequence++;
-      return send(response, 200, { sequence });
+      return send(response, 200, { sequence, ...progress });
     } finally { stream.busy = false; }
   }
 
@@ -536,6 +577,29 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
         ? error.code : 500, { error: error.message });
     }
   };
-  api.close = () => { twitchLive.disconnect(); twitch.close(); return Promise.all([audioService.close(), streaming.close()]); };
+  // The trusted Electron renderer transfers frame buffers directly, avoiding HTTP copies.
+  api.attachVideo = (route,port) => {
+    const key = /^takes\/([a-f0-9-]{36})\/([0-4])\/0$/.exec(route);
+    const session = key && sessions.get(key[1]);
+    const output = session?.outputs?.[Number(key?.[2])];
+    if (!output?.writer || session.busy || output.port) return port.close();
+    const stream = output.streams[0];
+    output.port = port;
+    let tail = Promise.resolve();
+    port.on('message',({data}) => {
+      tail = tail.then(async () => {
+        if (session.busy || !sessions.has(session.id)) throw Error('Этап уже закрыт.');
+        if (!ArrayBuffer.isView(data?.buffer)) throw Error('Ошибка передачи кадра.');
+        stream.busy = true;
+        try {
+          const progress = await output.writer.frame(data.buffer,data.format,data.index);
+          if (++stream.sequence % 30 === 0) stream.written = (await stat(stream.path).catch(() => null))?.size ?? 0;
+          port.postMessage(progress);
+        } finally { stream.busy = false; }
+      }).catch(error => port.postMessage({error:error.message}));
+    });
+    port.start();
+  };
+  api.close = () => { twitchLive.disconnect(); twitch.close(); return Promise.all([audioService.close(), streaming.close(), ...Array.from(sessions.values(),cancelWriters)]); };
   return api;
 }

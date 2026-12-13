@@ -45,6 +45,10 @@ function isMainFrame(contents, frame) {
 async function openProject() {
   const partition = session.defaultSession;
   const trustedIPC = event => isMainFrame(event.sender, event.senderFrame);
+  ipcMain.on('kadr:video-port', (event, route) => {
+    if (!trustedIPC(event) || event.ports.length !== 1) return;
+    service.attachVideo(route,event.ports[0]);
+  });
   ipcMain.handle('kadr:open-record-folder', async (event, path) => {
     if (!trustedIPC(event) || typeof path !== 'string' || !/^[A-Z]:[\\/]/i.test(path) ||
         !(await stat(path).catch(() => null))?.isDirectory()) throw Error('Папка недоступна.');

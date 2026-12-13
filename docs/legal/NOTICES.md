@@ -1,6 +1,6 @@
 # Компоненты, лицензии и сторонние сервисы
 
-КАДР для Windows 0.25.1 · Сведения о сборке от 13 декабря 2026 года
+КАДР для Windows 0.26.0 · Сведения о сборке от 13 декабря 2026 года
 
 КАДР — независимый проект. Названия сторонних программ, платформ и товарные знаки принадлежат их владельцам. Интеграции с этими продуктами не означают партнёрства, сертификации или одобрения с их стороны.
 
@@ -10,11 +10,11 @@
 
 - **Electron 45.3.4**. Оболочка приложения. Условия MIT и уведомления авторов находятся в `LICENSE.electron.txt`. Сведения о Chromium и входящих в него компонентах — в `LICENSES.chromium.html`. [Исходный код Electron](https://github.com/electron/electron/tree/v45.3.4).
 - **FFmpeg 9.0.2 Essentials**. Самостоятельная программа обработки медиа, сборка Gyan Doshi под GNU GPL версии 3. Текст лицензии, параметры и описание — в `resources\ffmpeg\LICENSE`, `BUILD.txt` и `README.txt` в той же папке. [Исходный код FFmpeg, указанный сборщиком](https://github.com/FFmpeg/FFmpeg/tree/946fcce07b) и [страница сборок](https://www.gyan.dev/ffmpeg/builds/).
-- **libobs 33.0.1**. Библиотека OBS Project используется в отдельном процессе для источников плагинов. Условия GNU GPL версии 2 или более поздней версии и сведения о поставке находятся в `resources\ObsRuntime\COPYING` и `resources\ObsRuntime\THIRD-PARTY.txt`. Исходные файлы адаптера и процесса КАДР помещены в `resources\ObsRuntime\HostSource`. [Код OBS Studio](https://github.com/obsproject/obs-studio/tree/33.0.1) и [сборочные материалы зависимостей](https://github.com/obsproject/obs-deps).
+- **libobs и win-capture 33.0.1**. Компоненты OBS Project используются в отдельном процессе для прямого захвата игр и источников плагинов. Условия GNU GPL версии 2 или более поздней версии и сведения о поставке находятся в `resources\ObsRuntime\COPYING` и `resources\ObsRuntime\THIRD-PARTY.txt`. Исходные файлы адаптера и процесса КАДР помещены в `resources\ObsRuntime\HostSource`. [Код OBS Studio](https://github.com/obsproject/obs-studio/tree/33.0.1) и [сборочные материалы зависимостей](https://github.com/obsproject/obs-deps).
 - **Зависимости среды libobs**. В поставку также входят библиотеки FFmpeg, x264, zlib, w32-pthreads, libcurl, SRT и librist. К ним применимы условия их правообладателей. Наличие общей папки не означает единой лицензии всех библиотек.
 - **Microsoft Visual C++ Redistributable x64 v14**. Установщик может установить пакет при отсутствии необходимой среды. Применяются [условия Microsoft](https://visualstudio.microsoft.com/license-terms/).
 
-Версии, контрольные суммы и шаги сборки указаны в [подготовке ресурсов](https://github.com/Teninz/Kadr/blob/v0.25.1/desktop/prepare-resources.mjs) и [подготовке среды libobs](https://github.com/Teninz/Kadr/blob/v0.25.1/desktop/prepare-obs.mjs). По вопросам соответствующего исходного кода обращайтесь к издателю, указанному в [соглашении](TERMS.md).
+Версии, контрольные суммы и шаги сборки указаны в [подготовке ресурсов](https://github.com/Teninz/Kadr/blob/main/desktop/prepare-resources.mjs) и [подготовке среды libobs](https://github.com/Teninz/Kadr/blob/main/desktop/prepare-obs.mjs). По вопросам соответствующего исходного кода обращайтесь к издателю, указанному в [соглашении](TERMS.md).
 
 ## Сторонние подключения
 

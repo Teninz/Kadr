@@ -17,7 +17,7 @@ const source = `https://github.com/obsproject/obs-studio/archive/refs/tags/${obs
 const zigVersion = '0.14.1';
 const zigName = `zig-x86_64-windows-${zigVersion}`;
 const redist = 'https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe';
-const obsLibraries = ['obs.dll', 'libobs-d3d11.dll', 'avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll',
+const obsLibraries = ['obs.dll', 'libobs-d3d11.dll', 'libobs-winrt.dll', 'avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll',
   'swscale-9.dll', 'swresample-6.dll', 'zlib.dll', 'w32-pthreads.dll', 'libx264-164.dll', 'libcurl.dll', 'srt.dll', 'librist.dll'];
 
 async function archive(file, url, checksum, override) {
@@ -44,18 +44,18 @@ try {
     '0f228b960c099c6f6bca9f09a0c3516f14fdf1dd96e1d4702145c5d3ba8cba31', process.env.KADR_OBS_SOURCE_ARCHIVE);
   const redistributable = await archive('VC_redist.x64.exe', redist,
     '9c02c9ed120f671b900e6b9471d890e3b2414117a7e53f4ae2e855466fa2b7c9', process.env.KADR_VC_REDIST);
-  const folders = ['data/libobs'];
-  await run('tar.exe', ['-xf', zip, '-C', scratch, ...obsLibraries.map(file => `bin/64bit/${file}`), ...folders]);
+  const folders = ['data/libobs','core/win-capture'];
+  await run('tar.exe', ['-xf', zip, '-C', scratch, '--exclude', '*.pdb', ...obsLibraries.map(file => `bin/64bit/${file}`), ...folders]);
   await run('tar.exe', ['-xf', zig, '-C', scratch]);
   await run('tar.exe', ['-xf', sourceZip, '-C', scratch, `obs-studio-${obsVersion}/COPYING`]);
   const runtime = join(resources, 'ObsRuntime');
   await mkdir(runtime, { recursive: true });
-  for (const folder of ['bin', 'data']) await cp(join(scratch, folder), join(runtime, folder), { recursive: true, force: true });
+  for (const folder of ['bin', 'data','core']) await cp(join(scratch, folder), join(runtime, folder), { recursive: true, force: true });
   await copyFile(join(scratch, `obs-studio-${obsVersion}`, 'COPYING'), join(runtime, 'COPYING'));
   await copyFile(redistributable, join(runtime, 'VC_redist.x64.exe'));
   await writeFile(join(runtime, 'THIRD-PARTY.txt'), [
     `OBS Project, libobs ${obsVersion} and its Windows runtime libraries from the official OBS Studio release.`,
-    'libobs is distributed under the GNU General Public License, version 2 or later. See COPYING.',
+    'libobs and win-capture are distributed under the GNU General Public License, version 2 or later. See COPYING.',
     `Binary release: ${release}`,
     `Source: ${source}`,
     'Official build dependencies and recipes: https://github.com/obsproject/obs-deps',

@@ -1,4 +1,5 @@
 import { formats } from './recording-config.js';
+import { encodingLabel } from './record-encoders.js';
 
 let configuration;
 export function engineConfig() {
@@ -9,9 +10,13 @@ export function engineConfig() {
   return configuration;
 }
 
-export async function recordingApi(path, { body, json } = {}) {
+export async function recordingApi(path, { body, json, frame } = {}) {
   const config = await engineConfig();
   const headers = { 'X-Workbench-Token': config.token };
+  if (frame) {
+    headers['X-Pixel-Format'] = frame.format;
+    headers['X-Frame-Index'] = String(frame.index);
+  }
   if (json !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(json);
@@ -79,16 +84,100 @@ export function prepareStream(recorder, route, codec, onError, {
   return state;
 }
 
+function videoPort(route) {
+  const {port1,port2} = new MessageChannel();
+  const replies = [];
+  port1.onmessage = ({data}) => replies.shift()?.(data);
+  window.postMessage({type:'kadr:video-port',route},location.origin,[port2]);
+  return {
+    send(buffer,frame) {
+      return new Promise(resolve => {
+        const timer = setTimeout(() => resolve({error:'Нет ответа от кодировщика.'}),10000);
+        replies.push(response => { clearTimeout(timer); resolve(response); });
+        port1.postMessage({...frame,buffer});
+      });
+    },
+    close() { port1.close(); },
+  };
+}
+
+// Bound frames in flight and keep only the newest frame in the processor.
+// The server fills skipped frame slots using the previous image, preserving audio sync.
+function rawStream(track, route, settings, plan, onError) {
+  const reader = new MediaStreamTrackProcessor({track,maxBufferSize:1}).readable.getReader();
+  let since, elapsed = 0, sequence = 0, previous = -1;
+  const state = {codec:'raw',offset:0,encoded:0,repeated:0};
+  async function pump() {
+    const port = window.kadrDesktop ? videoPort(route) : null;
+    const pending = [];
+    async function acknowledge() {
+      const progress = await pending.shift();
+      if (progress.error) throw Error(progress.error);
+      state.encoded = progress.encoded;
+      state.repeated = progress.repeated;
+    }
+    try {
+      while (recorder.state !== 'inactive') {
+        const {value:frame,done} = await reader.read();
+        if (done) {
+          if (recorder.state !== 'inactive') throw Error('Холст перестал передавать кадры.');
+          break;
+        }
+        try {
+          if (recorder.state !== 'recording') continue;
+          const position = (elapsed + performance.now() - since) * settings.fps / 1000;
+          // Allow sub-frame scheduler jitter without alternating skips and duplicates.
+          const index = Math.abs(position - previous - 1) < 0.9 ? previous + 1 : Math.floor(position);
+          if (index <= previous) continue;
+          if (frame.displayWidth !== plan.canvas.width || frame.displayHeight !== plan.canvas.height || !frame.format)
+            throw Error('Неподдерживаемый размер или формат кадра.');
+          const frameBytes = frame.allocationSize();
+          const buffer = new Uint8Array(frameBytes);
+          await frame.copyTo(buffer);
+          const format = frame.format;
+          frame.close();
+          if (port) pending.push(port.send(buffer,{format,index}));
+          else pending.push(recordingApi(route + '/' + sequence++, {body:buffer,frame:{format,index}}));
+          // A cold GPU context can take several frame intervals to open. Allow up
+          // to 20 frames / 48 MiB for startup, then drain to three in flight.
+          const capacity = index < settings.fps && !state.encoded
+            ? Math.min(20,Math.max(3,Math.floor(48 * 1024 * 1024 / frameBytes))) : 3;
+          while (pending.length >= (port ? capacity : 1)) await acknowledge();
+          previous = index;
+        } finally { frame.close(); }
+      }
+      while (pending.length) await acknowledge();
+    } catch (error) {
+      await Promise.allSettled(pending);
+      state.failure = error;
+      onError(Error(plan.name + ' · ' + error.message));
+    } finally { port?.close(); }
+  }
+  const recorder = state.recorder = {
+    state:'inactive',
+    start() { since = performance.now(); this.state = 'recording'; state.done = pump(); },
+    pause() { elapsed += performance.now() - since; this.state = 'paused'; },
+    resume() { since = performance.now(); this.state = 'recording'; },
+    stop() { this.state = 'inactive'; void reader.cancel().catch(() => {}); },
+  };
+  return state;
+}
+
 class CaptureOutput {
   constructor(media, plan, settings, route, onError) {
     this.plan = plan;
     this.mixers = [];
     this.streams = [];
     try {
-      const [mimeType, codec] = videoProfile();
-      this.video = plan.canvas.captureStream(settings.fps).getVideoTracks()[0];
-      const video = new MediaRecorder(new MediaStream([this.video]), { mimeType, videoBitsPerSecond: settings.bitrate * 1000 });
-      this.streams.push(prepareStream(video, `${route}/0`, codec, onError));
+      this.direct = plan.encoding && plan.encoding.encoder !== 'auto';
+      this.video = plan.canvas.captureStream(this.direct ? 0 : settings.fps).getVideoTracks()[0];
+      if (this.direct) {
+        this.streams.push(rawStream(this.video,route + '/0',settings,plan,onError));
+      } else {
+        const [mimeType, codec] = videoProfile();
+        const video = new MediaRecorder(new MediaStream([this.video]), { mimeType, videoBitsPerSecond: settings.bitrate * 1000 });
+        this.streams.push(prepareStream(video, route + '/0', codec, onError));
+      }
       for (const [index, track] of plan.tracks.entries()) {
         const mix = media.recordingMix(track.resolveSources);
         this.mixers.push(mix);
@@ -103,6 +192,7 @@ class CaptureOutput {
 
   frame() {
     this.plan.render?.();
+    if (this.direct) this.video.requestFrame();
     for (const mix of this.mixers) mix.update();
   }
 
@@ -130,6 +220,14 @@ export class Recorder {
 
   constructor(onChange) {
     this.onChange = onChange;
+  }
+
+  encoders() {
+    return (this.#current?.outputs ?? []).map(({plan,streams:[video]}) => {
+      const label = video.codec === 'raw' ? encodingLabel(plan.encoding) +
+        (video.encoded ? '' : ' · запуск…') : video.codec === 'h264' ? 'Chromium · H.264' : 'Chromium · VP8 → x264';
+      return {name:plan.name,label,repeated:video.repeated || 0};
+    });
   }
 
   setPhase(phase) {
@@ -171,9 +269,10 @@ export class Recorder {
       }
     }
     const result = await recordingApi(`runs/${this.#run.id}/segments`, { json: {
-      ...details, bitrate: settings.bitrate, audioRate: settings.audioRate, encoder: settings.encoder,
+      ...details, bitrate: settings.bitrate, audioRate: settings.audioRate,
       sampleRate: settings.sampleRate, channels: settings.channels, fps: settings.fps,
-      outputs: plans.map(plan => ({ name: plan.name, format: plan.format, trackNames: plan.tracks.map(track => track.name) })),
+      width: plans[0].canvas.width, height: plans[0].canvas.height,
+      outputs: plans.map(plan => ({ name: plan.name, format: plan.format, ...plan.encoding, trackNames: plan.tracks.map(track => track.name) })),
     } });
     const segment = { ...result, details, outputs: [], started: [], since: null, elapsed: 0 };
     const onError = error => {

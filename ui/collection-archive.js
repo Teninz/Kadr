@@ -18,6 +18,7 @@ export function shareable(project) {
     delete source.listen;
     source.obsSettings = '{}';
     source.widgetUrl = source.deviceId = source.captureLabel = '';
+    if (source.type === 'game') source.gameTarget = '';
     if (source.type === 'obs-plugin') source.autoConnect = false;
   }
   for (const profile of Object.values(copy.streaming.profiles)) {

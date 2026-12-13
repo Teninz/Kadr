@@ -82,7 +82,8 @@ export class MediaSources {
       }
     };
     try {
-      if (displayTypes.has(source.type)) {
+      const game = source.type === 'game' && source.gameMode === 'direct';
+      if (displayTypes.has(source.type) && !game) {
         const surface = source.gameMode === 'fullscreen' ? 'monitor' : 'window';
         if (desktopSource) {
           const ready = await window.kadrDesktop?.prepareCatalogCapture(desktopSource.kind, desktopSource.id);
@@ -112,10 +113,10 @@ export class MediaSources {
           for (const track of resource.stream.getVideoTracks()) track.enabled = false;
         }
       }
-      if (source.type === 'browser' || source.type === 'obs-plugin') {
+      if (source.type === 'browser' || source.type === 'obs-plugin' || game) {
         const desktop = window.kadrDesktop;
         if (!desktop) throw Error('Этот источник доступен в приложении «Кадр» для Windows.');
-        const native = source.type === 'obs-plugin';
+        const native = game || source.type === 'obs-plugin';
         const handle = crypto.randomUUID();
         let closed = false;
         let revision = 0;
@@ -126,7 +127,13 @@ export class MediaSources {
           if (native) desktop.closeObsSource(handle);
           else desktop.closeWidget(handle);
         };
-        if (native) {
+        if (game) {
+          if (!source.gameTarget) throw Error('Выберите запущенную игру в свойствах источника.');
+          if (!preview && !(await desktop.directGames()).some(x => x.id === source.gameTarget))
+            throw Error('Игра не найдена. Откройте её и выберите окно в свойствах источника.');
+          await desktop.openObsSource(handle,{plugin:'builtin-game',source:'game_capture',sourceId:source.id,name:source.name,
+            settings:JSON.stringify({window:source.gameTarget,capture_cursor:source.gameCursor !== false}),width:1920,height:1080});
+        } else if (native) {
           resource.obsInput = command => desktop.obsInput(handle, command);
           resource.obsRequest = command => desktop.obsRequest(handle, command);
           await desktop.openObsSource(handle, { plugin: source.obsPlugin, source: source.obsSource, sourceId: source.id, name: source.name,
@@ -149,10 +156,11 @@ export class MediaSources {
               }
               return;
             }
-            if (!closed) for (const event of frame?.events ?? []) this.onObsEvent?.(source.id, event);
+            if (!closed && game && frame?.events?.some(event => event.kind === 'waiting')) resource.element = null;
+            if (!closed && !game) for (const event of frame?.events ?? []) this.onObsEvent?.(source.id, event);
             if (frame?.png && !closed) {
               const image = new Image();
-              const url = URL.createObjectURL(new Blob([frame.png], { type: 'image/png' }));
+              const url = URL.createObjectURL(new Blob([frame.png], { type: game ? 'image/jpeg' : 'image/png' }));
               try {
                 image.src = url;
                 await image.decode();
@@ -161,7 +169,7 @@ export class MediaSources {
               } finally { URL.revokeObjectURL(url); }
             }
           } catch {}
-          if (!closed) timer = setTimeout(poll, native ? 60 : 80);
+          if (!closed) timer = setTimeout(poll, game ? 10 : native ? 60 : 80);
         };
         void poll();
       }

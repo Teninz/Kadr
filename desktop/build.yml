@@ -13,6 +13,7 @@ files:
   - 'local-server.mjs'
   - 'audio-server.mjs'
   - 'recording-server.mjs'
+  - 'recording-encoders.mjs'
   - 'recording-recovery.mjs'
   - 'recording-history.mjs'
   - 'recording-clock.mjs'

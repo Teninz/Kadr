@@ -1,6 +1,7 @@
 import { audioRates, defaultBackground, defaultOutput, formats, frameRates, MAX_FPS, MAX_OUTPUTS, MAX_TRACKS, MAX_VIDEO_RATE,
   MIN_VIDEO_RATE, readRecording, resolutions, sampleRates, validFps } from './recording-config.js';
-import { engineConfig } from './recording.js';
+import { engineConfig, recordingApi } from './recording.js';
+import { encoderNames, encodingFor, formatError, hardware, modesFor, qualityLimit, rateModes } from './record-encoders.js';
 import { devicePicker } from './audio-devices.js';
 import { bitratePlan, bitrateProfiles } from './bitrate.js';
 import { readStreaming, streamAddress, streamPlatforms } from './stream-config.js';
@@ -158,6 +159,93 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
   const streaming = readStreaming(project.streaming);
   const privacy = {updates:updateChecks(), nativeChat:allowNativeChat()};
   const streamChecks = {};
+  let detection;
+  function encoderFields(item) {
+    const inherited = item !== output;
+    const group = section(inherited ? 'Кодирование холста' : 'Кодирование записи');
+    const choices = Object.entries(encoderNames);
+    if (inherited) choices.unshift(['','Из вкладки «Вывод»']);
+    const encoder = choose(choices,item.encoder || (inherited ? '' : 'auto'),value => {
+      item.encoder = value;
+      if (!modesFor(value).includes(item.rateControl)) item.rateControl = 'vbr';
+      item.quality = qualityLimit(value) === 255 ? 96 : 22;
+      draw();
+    });
+    encoder.className = 'record-encoder-select';
+    const params = node('div');
+    function draw() {
+      const {encoder:id} = encodingFor(item,output);
+      if (inherited && !item.encoder) return params.replaceChildren(note(encoderNames[id]));
+      if (id === 'auto') return params.replaceChildren(note('Старый режим записи. Chromium выбирает обработчик самостоятельно. Для гарантированного выбора укажите кодировщик выше.'));
+      const mode = choose(modesFor(id).map(key => [key,rateModes[key]]),item.rateControl,value => {
+        item.rateControl = value;
+        draw();
+      });
+      const fields = [field('Управление качеством',mode)];
+      const quality = ['crf','cqp'].includes(item.rateControl);
+      if (quality) {
+        const level = control('number',item.quality,value => { item.quality = value; });
+        level.min = 1;
+        level.max = qualityLimit(id);
+        fields.push(field(item.rateControl.toUpperCase() + ' · 1–' + level.max,level));
+      }
+      params.replaceChildren(columns(...fields),note(quality
+        ? 'Меньше число — выше качество. Битрейт и размер файла зависят от изображения. Оценка места на диске приблизительная.'
+        : 'Битрейт задаётся во вкладке «Вывод». VBR допускает пики до 150% от цели.'));
+    }
+    draw();
+    group.append(field('Кодировщик видео',encoder),params);
+    return group;
+  }
+
+  function encoderCheck() {
+    const status = note('');
+    status.setAttribute('role','status');
+    const result = note('');
+    result.classList.add('encoder-result');
+    result.setAttribute('role','status');
+    const group = node('div','encoder-check');
+    const scan = button('Обновить список',() => { detection = null; void detect(); });
+    async function detect() {
+      scan.disabled = test.disabled = true;
+      status.textContent = 'Проверяю аппаратные кодировщики на тестовых кадрах…';
+      try {
+        detection ??= recordingApi('recording/encoders',{json:{}});
+        const {available} = await detection;
+        if (!group.isConnected) return;
+        for (const select of body.querySelectorAll('.record-encoder-select')) {
+          for (const option of select.options) if (hardware.includes(option.value)) {
+            option.disabled = !available.includes(option.value);
+            option.textContent = encoderNames[option.value] + (option.disabled ? ' · недоступен' : '');
+          }
+        }
+        status.textContent = available.length ? 'Проверено в 720p · ' + available.map(id => encoderNames[id]).join(', ')
+          : 'Аппаратные кодировщики не запустились. Проверьте драйвер или выберите x264.';
+      } catch (e) { status.textContent = e.message; }
+      finally { scan.disabled = test.disabled = false; }
+    }
+    const test = button('Проверить холсты вместе',async () => {
+      const enabled = output.outputs.filter(item => item.enabled);
+      const outputs = enabled.map(item => ({...encodingFor(item,output),format:item.format || output.format}));
+      const rates = bitratePlan(video,output);
+      const data = {width:video.outputWidth,height:video.outputHeight,fps:rates.limit,bitrate:rates.videoRate,outputs};
+      result.dataset.result = '';
+      result.textContent = 'Проверяю одновременный запуск…';
+      scan.disabled = test.disabled = true;
+      try {
+        const {tested} = await recordingApi('recording/test',{json:data});
+        if (!result.textContent) return;
+        result.dataset.result = 'success';
+        result.textContent = tested.length ? 'Запустились одновременно · ' + tested.join(', ') + '. ' +
+          (tested.length < enabled.length ? 'Холсты Chromium в тест не входят. ' : '') +
+          'Устойчивый FPS зависит от сцены.' : 'Для проверки выберите аппаратный кодировщик или x264. Холсты Chromium в тест не входят.';
+      } catch (e) { result.dataset.result = 'error'; result.textContent = e.message; }
+      finally { scan.disabled = test.disabled = false; }
+    });
+    group.append(status,columns(test,scan),result);
+    queueMicrotask(() => { if (group.isConnected) void detect(); });
+    return group;
+  }
   let tab = startTab ?? 'general';
   let engine;
   let engineError = '';
@@ -279,7 +367,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
         node('h3', '', 'Запись'),
         field('Папка записи', directory),
         recordingFormatField('Формат записи по умолчанию', output.format, false, value => { output.format = value; }),
-        field('Кодировщик видео', choose([['auto', 'Авто (H.264 браузера / x264)'], ['libx264', 'Программный H.264 (x264)']], output.encoder, value => { output.encoder = value; })),
+        encoderFields(output), encoderCheck(),
         node('h4', '', `Битрейт для ${video.outputWidth} × ${video.outputHeight} при ${limit} FPS` +
           (limit < video.fps ? ` · цель ${video.fps} FPS` : '')), profiles,
         note('Рекомендации рассчитаны для H.264. Читаемость мелких деталей также зависит от исходника, разрешения и движения в кадре.'),
@@ -475,7 +563,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
       const heading = node('div', 'recording-list-heading');
       heading.append(node('h3', '', `Холсты · ${scene.name}`), count, append);
       return [heading, note(`Этап «${stage.name}». Откройте холст, чтобы включить его на этом этапе. Формат, слои и звук холста общие для всех этапов сцены.`),
-        cards, presets];
+        encoderCheck(), cards, presets];
     },
   };
 
@@ -536,6 +624,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
       item.kind = value;
       render();
     });
+    file.append(encoderFields(item));
     kind.disabled = index === 0;
     const video = section('Изображение', withHelp(field('Видео', kind), 'Видео',
       '«Полная сцена» записывает все видимые источники сцены. «Выбранные слои» сохраняют только отметки в списке ниже с настройками этого холста.'));
@@ -593,6 +682,11 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
     for (const [index, item] of output.outputs.entries()) {
       if (!item.enabled) continue;
       const label = item.name.trim() || `Запись ${index + 1}`;
+      const profile = item.encoder ? item : output;
+      const issue = formatError(profile.encoder,item.format || output.format);
+      if (issue) throw Error(label + ' · ' + issue);
+      if (['crf','cqp'].includes(profile.rateControl) && (!Number.isInteger(profile.quality) ||
+          profile.quality < 1 || profile.quality > qualityLimit(profile.encoder))) throw Error(label + ' · Проверьте число качества.');
       if (item.kind === 'layers') {
         if ((!item.sourceIds.length && item.background === defaultBackground && !item.recordDrawings) ||
           !item.sourceIds.every(id => scene.sources.some(source => source.id === id && videoSource(source)))) {
@@ -683,6 +777,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
   dialog.addEventListener('close', () => {
     if (!applied) previewTheme(project.recording.theme);
   }, { once: true });
+  body.oninput = () => { const result = body.querySelector('.encoder-result'); if (result) result.textContent = ''; };
   render(true);
   dialog.showModal();
   nav.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });

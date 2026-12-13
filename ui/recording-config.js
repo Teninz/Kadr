@@ -1,6 +1,7 @@
 import { audioProperties, transformProperties } from './source-config.js';
 import { groupFields } from './layer-edits.js';
 import { readDrawingLayers } from './drawing.js';
+import { readEncoding } from './record-encoders.js';
 
 export const MAX_OUTPUTS = 5;
 export const MAX_TRACKS = 6;
@@ -50,6 +51,7 @@ function readDefaultAudio(raw) {
   });
 }
 export const defaultOutput = () => ({
+  ...readEncoding(null, true),
   id: crypto.randomUUID(), name: 'Сцена', kind: 'program', sceneId: '', sourceIds: [], fill: false, enabled: true, layout: [], background: defaultBackground,
   recordDrawings: false,
   format: '', audioMode: 'mix', tracks: [{ name: 'Общий звук', sourceIds: [] }],
@@ -80,6 +82,7 @@ export function readOutput(raw, index = 0) {
     background: validBackground(raw?.background) ? raw.background.toLowerCase() : defaultBackground,
     fill: raw?.fill === true,
     format: Object.hasOwn(formats, raw?.format) ? raw.format : '',
+    ...readEncoding(raw, true),
     audioMode: ['mix', 'tracks', 'off'].includes(raw?.audioMode) ? raw.audioMode : 'mix',
     tracks: Array.isArray(raw?.tracks) ? raw.tracks.slice(0, MAX_TRACKS).map((track, trackIndex) => ({
       name: text(track?.name, `Дорожка ${trackIndex + 1}`), sourceIds: ids(track?.sourceIds),
@@ -115,7 +118,7 @@ export function readRecording(raw) {
     mainEnabled: raw?.mainEnabled !== false,
     directory: typeof raw?.directory === 'string' ? raw.directory.trim().slice(0, 1000) : '',
     format: Object.hasOwn(formats, raw?.format) ? raw.format : 'mkv',
-    encoder: raw?.encoder === 'libx264' ? 'libx264' : 'auto',
+    ...readEncoding(raw),
     audioRate: audioRates.includes(raw?.audioRate) ? raw.audioRate : 160,
     audioRateMode: raw?.audioRateMode === 'manual' || (raw?.audioRateMode === undefined && audioRates.includes(raw?.audioRate)) ? 'manual' : 'auto',
     sampleRate: sampleRates.includes(raw?.sampleRate) ? raw.sampleRate : 48000,

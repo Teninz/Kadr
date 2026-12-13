@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+window.addEventListener('message', event => {
+  if (event.source === window && event.origin === location.origin && event.data?.type === 'kadr:video-port' &&
+      event.ports.length === 1 && typeof event.data.route === 'string') {
+    ipcRenderer.postMessage('kadr:video-port', event.data.route, event.ports);
+  }
+});
+
 contextBridge.exposeInMainWorld('kadrDesktop', {
   updates: action => ipcRenderer.invoke('kadr:updates', action),
   onUpdateProgress: callback => ipcRenderer.on('kadr:update-progress', (_, progress) => callback(progress)),
@@ -23,6 +30,7 @@ contextBridge.exposeInMainWorld('kadrDesktop', {
   chatExternal: () => ipcRenderer.invoke('kadr:chat-external'),
   prepareGameCapture: (title, mode) => ipcRenderer.invoke('kadr:prepare-game', title, mode),
   gameWindow: () => ipcRenderer.invoke('kadr:game-window'),
+  directGames: () => ipcRenderer.invoke('kadr:direct-games'),
   catalogCaptureSources: kind => ipcRenderer.invoke('kadr:catalog-capture-sources', kind),
   prepareCatalogCapture: (kind, id) => ipcRenderer.invoke('kadr:catalog-capture-prepare', kind, id),
   openWidget: (id, options) => ipcRenderer.invoke('kadr:widget-open', id, options),

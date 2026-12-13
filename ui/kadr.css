@@ -870,6 +870,13 @@ canvas.drawing-active { cursor: crosshair; }
 
 footer { min-width: 0; background: var(--surface); border-top-color: var(--line); }
 footer #status { min-width: 0; }
+#record-encoder { color: var(--highlight); max-width: 24vw; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.encoder-check { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border-left: 3px solid var(--section-tone); }
+.encoder-check .settings-note:empty { display: none; }
+.encoder-check .settings-note { line-height: 1.45; margin: 0; }
+.encoder-check [data-result=success] { color: var(--highlight); }
+.encoder-check [data-result=error] { color: var(--danger-ink); }
+.record-encoder-select { width: 100%; min-width: 0; }
 footer #status.error { color: var(--danger-ink); }
 .stat { border-left-color: var(--line); }
 #load-warning { background: var(--warning-surface); color: var(--warning-ink); }

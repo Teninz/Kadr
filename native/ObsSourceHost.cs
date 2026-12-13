@@ -131,7 +131,7 @@ static partial class ObsSourceHost
                     byte[] path = Utf8(Path.Combine(bin, "libobs-d3d11.dll"));
                     Marshal.Copy(path, 0, graphics, path.Length);
                     // RGBA, Rec.709, full range, bilinear. Integer fields mirror the libobs ABI.
-                    var video = new VideoInfo { Graphics = graphics, FpsNumerator = 30, FpsDenominator = 1,
+                    var video = new VideoInfo { Graphics = graphics, FpsNumerator = args[6] == "game_capture" ? 60u : 30u, FpsDenominator = 1,
                         BaseWidth = 1280, BaseHeight = 720, OutputWidth = 1280, OutputHeight = 720,
                         Format = 6, ColorSpace = 2, Range = 2, Scale = 3 };
                     int status = obs_reset_video(ref video);
@@ -171,7 +171,7 @@ static partial class ObsSourceHost
                             if (properties != IntPtr.Zero) obs_properties_destroy(properties);
                         }
                     }
-                    else Capture(pipe, args[7], width, height, frontend);
+                    else Capture(pipe, args[7], width, height, frontend, args[6] == "game_capture");
                 }
             }
             finally { obs_shutdown(); }
@@ -212,7 +212,7 @@ static partial class ObsSourceHost
         }
     }
 
-    static void Capture(Stream pipe, string settings, int width, int height, bool frontend)
+    static void Capture(Stream pipe, string settings, int width, int height, bool frontend, bool game)
     {
         var data = obs_data_create_from_json(Utf8(File.ReadAllText(settings)));
         if (data == IntPtr.Zero) throw new InvalidOperationException("Invalid OBS source settings.");
@@ -244,8 +244,11 @@ static partial class ObsSourceHost
                 if (render == IntPtr.Zero || stage == IntPtr.Zero) throw new InvalidOperationException("Could not allocate the OBS frame.");
             }
             finally { obs_leave_graphics(); }
+            var jpeg = game ? Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.FormatID == ImageFormat.Jpeg.Guid) : null;
+            using (var quality = game ? new EncoderParameters(1) : null)
             using (var encoded = new MemoryStream())
             {
+                if (game) quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
                 var clock = Stopwatch.StartNew();
                 string previous = ReadSourceSettings(source, false);
                 long checkAfter = 0;
@@ -273,9 +276,20 @@ static partial class ObsSourceHost
                                 PublishObject(pipe, new { kind = "settings", settings = current });
                             }
                         }
+                        if (game && (obs_source_get_width(source) == 0 || obs_source_get_height(source) == 0))
+                        {
+                            if (bitmap != null) PublishObject(pipe, new { kind = "waiting" });
+                            stop.WaitOne(120);
+                            continue;
+                        }
                         double aspect = (double)Math.Max(1, obs_source_get_width(source)) / Math.Max(1, obs_source_get_height(source));
                         int frameWidth = Math.Max(2, (int)Math.Round(Math.Min(width, height * aspect)));
                         int frameHeight = Math.Max(2, (int)Math.Round(Math.Min(height, width / aspect)));
+                        if (game)
+                        {
+                            frameWidth = Math.Min(frameWidth, Math.Max(2, (int)obs_source_get_width(source)));
+                            frameHeight = Math.Min(frameHeight, Math.Max(2, (int)obs_source_get_height(source)));
+                        }
                         if (bitmap == null || bitmap.Width != frameWidth || bitmap.Height != frameHeight)
                         {
                             if (bitmap != null) bitmap.Dispose();
@@ -294,10 +308,11 @@ static partial class ObsSourceHost
                         {
                             encoded.Position = 0;
                             encoded.SetLength(0);
-                            bitmap.Save(encoded, ImageFormat.Png);
+                            if (game) bitmap.Save(encoded, jpeg, quality);
+                            else bitmap.Save(encoded, ImageFormat.Png);
                             Publish(pipe, encoded.GetBuffer(), (int)encoded.Length);
                         }
-                        stop.WaitOne((int)Math.Max(0, 67 - (clock.ElapsedMilliseconds - start)));
+                        stop.WaitOne((int)Math.Max(0, (game ? 16 : 67) - (clock.ElapsedMilliseconds - start)));
                     }
                 }
                 finally { if (bitmap != null) bitmap.Dispose(); }

@@ -10,7 +10,7 @@ const pkg = JSON.parse(read('package.json'));
 const { version } = pkg;
 const output = '../Kadr-Windows';
 const runtimeFile = 'update-runtime.txt';
-const shared = ['chat-routing','stream-config','recording-config','source-config','layer-edits','drawing'];
+const shared = ['chat-routing','stream-config','recording-config','record-encoders','source-config','layer-edits','drawing'];
 // Native and server-side code, including renderer modules imported by those services,
 // must match. A release number alone does not require replacing the runtime.
 const input = [...readdirSync('.').filter(f => f.endsWith('.mjs')),
