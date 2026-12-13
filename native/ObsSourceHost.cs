@@ -138,7 +138,8 @@ static partial class ObsSourceHost
                     if (status != 0) throw new InvalidOperationException("libobs D3D11 initialization failed (" + status + ").");
                 }
                 finally { Marshal.FreeHGlobal(graphics); }
-                bool frontend = args[5] == "capture" && args[6] == "slime_chat_native" && TryFrontend(args.Length > 10 ? args[10] : null);
+                bool frontend = TryFrontend(args.Length > 10 ? args[10] : null);
+                if (args[5] == "filter") { FilterHost(args,width,height); return 0; }
                 IntPtr module;
                 int result = obs_open_module(out module, Utf8(args[2]), Utf8(args[3]));
                 if (result != 0) throw new InvalidOperationException("OBS module could not be opened (" + result + "). Check its version and dependencies.");
@@ -148,23 +149,22 @@ static partial class ObsSourceHost
                 {
                     if (args[5] == "probe")
                     {
-                        var sources = new List<object>();
-                        IntPtr source;
-                        for (uint index = 0; obs_enum_input_types(new UIntPtr(index), out source); index++)
-                        {
-                            var id = ReadUtf8(source);
-                            if ((obs_get_source_output_flags(Utf8(id)) & Video) != 0)
-                                sources.Add(new { id = id, label = ReadUtf8(obs_source_get_display_name(Utf8(id))) });
-                        }
-                        var message = new JavaScriptSerializer().Serialize(new { version = ReadUtf8(obs_get_version_string()), sources = sources });
-                        byte[] bytes = Encoding.UTF8.GetBytes(message);
-                        Publish(pipe, bytes, bytes.Length);
+                        ProbeCapabilities(pipe);
                     }
                     else if (args[5] == "inspect")
                     {
                         var settings = obs_get_source_defaults(Utf8(args[6]));
                         var properties = obs_get_source_properties(Utf8(args[6]));
-                        try { PublishObject(pipe, new { properties = ReadProperties(properties), values = SettingsObject(settings, true) }); }
+                        try {
+                            if (args[7].Length > 0) {
+                                var changes = obs_data_create_from_json(Utf8(File.ReadAllText(args[7])));
+                                if (changes == IntPtr.Zero) throw new InvalidOperationException("Некорректные параметры фильтра.");
+                                if (settings == IntPtr.Zero) settings = changes;
+                                else { obs_data_apply(settings,changes); obs_data_release(changes); }
+                                if (properties != IntPtr.Zero) obs_properties_apply_settings(properties,settings);
+                            }
+                            PublishObject(pipe, new { properties = ReadProperties(properties), values = SettingsObject(settings, true) });
+                        }
                         finally
                         {
                             if (settings != IntPtr.Zero) obs_data_release(settings);

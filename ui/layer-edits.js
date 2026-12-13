@@ -9,7 +9,7 @@ export function groupFields(raw) {
 // audio controls and plugin connection stay attached to the original object.
 function layerValues(source) {
   const { id, name, visible, locked, text, color, size, textAlign } = source;
-  return { id, name, visible, locked, text, color, size, textAlign,
+  return { id, name, visible, locked, text, color, size, textAlign, obsVideo: source.obsVideo,
     ...transformProperties(source), ...visualFilters(source), ...groupFields(source) };
 }
 

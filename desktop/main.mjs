@@ -14,6 +14,7 @@ import { installChatDock } from './chat-dock.mjs';
 import { installApplicationAudio } from './application-audio.mjs';
 import { initializeUpdates } from './updates.mjs';
 import { installObsSources } from './obs-sources.mjs';
+import { findProfiles, readProfile } from './import-profiles.mjs';
 
 const appId = 'ru.kadr.studio';
 const port = Number(process.env.OBS_WORKBENCH_PORT) || 47861;
@@ -57,6 +58,17 @@ async function openProject() {
   });
   const closeWidgets = installWidgetBridge(trustedIPC, origin);
   const closeObsSources = installObsSources(trustedIPC, () => mainWindow, resources, root);
+  ipcMain.handle('kadr:import-profiles',async (event,manual)=>{
+    if (!trustedIPC(event)) return [];
+    if (!manual) return findProfiles(app.getPath('appData'));
+    const choice=await dialog.showOpenDialog(mainWindow,{
+      title:'Настройки OBS или Streamlabs · basic.ini',
+      properties:['openFile','dontAddToRecent'],filters:[{name:'Профиль INI',extensions:['ini']}],
+    });
+    if (choice.canceled) return [];
+    if (!/\.ini$/i.test(choice.filePaths[0])) throw Error('Выберите профиль INI.');
+    return [await readProfile(choice.filePaths[0])];
+  });
   const closeOutputs = installProgramOutputs(trustedIPC, resources);
   const closeRemote = installRemoteControl(trustedIPC, () => mainWindow);
   const closeChat = installChatDock(trustedIPC, () => mainWindow, origin);

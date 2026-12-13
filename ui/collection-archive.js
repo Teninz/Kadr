@@ -12,11 +12,16 @@ export function mediaSources(project) {
 
 export function shareable(project) {
   const copy = structuredClone(project);
-  for (const source of copy.recording.defaultAudio ?? []) delete source.listen;
+  for (const source of copy.recording.defaultAudio ?? []) {
+    delete source.listen;
+    delete source.obsAudio;
+  }
   for (const scene of copy.scenes) for (const source of scene.sources) {
     delete source.appKey;
     delete source.listen;
     source.obsSettings = '{}';
+    delete source.obsAudio;
+    delete source.obsVideo;
     source.widgetUrl = source.deviceId = source.captureLabel = '';
     if (source.type === 'game') source.gameTarget = '';
     if (source.type === 'obs-plugin') source.autoConnect = false;

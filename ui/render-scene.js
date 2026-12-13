@@ -35,7 +35,13 @@ export function renderScene(context, scene, resources, background, chatOverlay) 
     const source = scene.sources[index];
     if (!source.visible || ['microphone', 'system', 'application'].includes(source.type)) continue;
     const [x, y, width, height] = [source.x * canvas.width, source.y * canvas.height, source.w * canvas.width, source.h * canvas.height];
-    const node = source.type === 'chat' ? chatOverlay : resources.get(source.id)?.element;
+    const raw = source.type === 'chat' ? chatOverlay : resources.get(source.id)?.element;
+    const native = source.obsVideo?.some(item => item.enabled) && globalThis.window?.kadrDesktop?.openObsFilters;
+    const node = !native ? raw : filteredFrame(source,raw,ctx => {
+      const plain = {type:source.type, color:source.color, text:source.text,textAlign:source.textAlign,
+        size:source.size/source.h, x:0,y:0,w:1,h:1,visible:true};
+      renderScene(ctx,{sources:[plain]},resources);
+    });
     const crop = source.crop ?? noCrop;
     context.save();
     context.globalAlpha = source.opacity ?? 1;
@@ -48,7 +54,7 @@ export function renderScene(context, scene, resources, background, chatOverlay) 
     if (source.flipX || source.flipY) context.scale(source.flipX ? -1 : 1, source.flipY ? -1 : 1);
     context.translate(-width / 2, -height / 2);
 
-    if (source.type === 'color' || source.type === 'text') {
+    if (!native && (source.type === 'color' || source.type === 'text')) {
       context.beginPath();
       context.rect(width * crop.left, height * crop.top, width * (1 - crop.left - crop.right), height * (1 - crop.top - crop.bottom));
       context.clip();
@@ -77,4 +83,5 @@ export function renderScene(context, scene, resources, background, chatOverlay) 
   }
 }
 import { applyColorKey } from './video-key.js';
+import { filteredFrame } from './obs-filter-runtime.js';
 

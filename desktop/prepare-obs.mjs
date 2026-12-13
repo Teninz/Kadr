@@ -44,7 +44,7 @@ try {
     '0f228b960c099c6f6bca9f09a0c3516f14fdf1dd96e1d4702145c5d3ba8cba31', process.env.KADR_OBS_SOURCE_ARCHIVE);
   const redistributable = await archive('VC_redist.x64.exe', redist,
     '9c02c9ed120f671b900e6b9471d890e3b2414117a7e53f4ae2e855466fa2b7c9', process.env.KADR_VC_REDIST);
-  const folders = ['data/libobs','core/win-capture'];
+  const folders = ['data/libobs','core/win-capture','core/obs-filters'];
   await run('tar.exe', ['-xf', zip, '-C', scratch, '--exclude', '*.pdb', ...obsLibraries.map(file => `bin/64bit/${file}`), ...folders]);
   await run('tar.exe', ['-xf', zig, '-C', scratch]);
   await run('tar.exe', ['-xf', sourceZip, '-C', scratch, `obs-studio-${obsVersion}/COPYING`]);
@@ -55,7 +55,7 @@ try {
   await copyFile(redistributable, join(runtime, 'VC_redist.x64.exe'));
   await writeFile(join(runtime, 'THIRD-PARTY.txt'), [
     `OBS Project, libobs ${obsVersion} and its Windows runtime libraries from the official OBS Studio release.`,
-    'libobs and win-capture are distributed under the GNU General Public License, version 2 or later. See COPYING.',
+    'libobs, obs-filters and win-capture are distributed under the GNU General Public License, version 2 or later. See COPYING.',
     `Binary release: ${release}`,
     `Source: ${source}`,
     'Official build dependencies and recipes: https://github.com/obsproject/obs-deps',
@@ -63,7 +63,7 @@ try {
     '',
     'The Kadr native plugin host and its two-entry frontend adapter are supplied in HostSource.',
   ].join('\n'));
-  const native = ['ObsSourceHost.cs', 'ObsSourceProperties.cs', 'ObsFrontend.c'];
+  const native = ['ObsSourceHost.cs', 'ObsSourceProperties.cs', 'ObsFilterHost.cs', 'ObsFrontend.c'];
   const hostSource = join(runtime, 'HostSource');
   await mkdir(hostSource, { recursive: true });
   await Promise.all(native.map(file => copyFile(path(`../native/${file}`), join(hostSource, file))));

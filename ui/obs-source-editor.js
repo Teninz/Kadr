@@ -10,7 +10,7 @@ function field(title, control, description) {
   return label;
 }
 
-function propertyForm(container, properties, values, change, action, actionOnly = false) {
+export function propertyForm(container, properties, values, change, action, actionOnly = false) {
   const expanded = new Set([...container.querySelectorAll('details[open]')].map(group => group.dataset.property));
   const focused = document.activeElement?.dataset?.property;
   const output = document.createDocumentFragment();
@@ -87,7 +87,21 @@ function propertyForm(container, properties, values, change, action, actionOnly 
       input.dataset.property = p.name;
       input.oninput = () => { if (input.validity.valid) change(p, read(), false); };
       input.onchange = () => { if (input.validity.valid) change(p, read(), true); };
-      parent.append(field(p.suffix ? p.label + ' ' + p.suffix : p.label, input, p.description));
+      const label = field(p.suffix ? p.label + ' ' + p.suffix : p.label, input, p.description);
+      if (p.kind === 5 && window.kadrDesktop?.obsPath) {
+        const browse = button('Обзор…');
+        browse.disabled = input.disabled;
+        browse.onclick = async () => {
+          const path = await window.kadrDesktop.obsPath(p.style);
+          if (path && input.isConnected) { input.value = path; input.onchange(); }
+        };
+        const row = node('span');
+        row.className = 'obs-row';
+        input.style.cssText = 'min-width:0;flex:1';
+        row.append(input,browse);
+        label.append(row);
+      }
+      parent.append(label);
     }
   }
   add(output, properties);
@@ -218,7 +232,13 @@ export function obsSourceEditor(existing, resource) {
       diagnostic.textContent = 'Проверяю модуль…';
       try {
         const item = await desktop.importObsSource();
-        if (item) items = [...items.filter(entry => entry.id !== item.id), item];
+        if (item) {
+          items = await desktop.obsSources();
+          if (!items.some(entry => entry.id === item.id)) {
+            diagnostic.textContent = 'Пакет добавлен. Доступные компоненты показаны в меню «Плагины».';
+            return;
+          }
+        }
         const same = !item || item.id === plugin.value;
         await updatePlugins(item?.id ?? plugin.value, same ? source.value : undefined, same ? values : undefined);
       } catch (error) { diagnostic.textContent = error.message; }

@@ -2,7 +2,8 @@ const corePanels = ['scenes', 'sources', 'controls', 'mixer', 'transitions'];
 const optionalPanels = ['chat', 'broadcast'];
 export const dockPanels = [...corePanels, ...optionalPanels];
 export const dockGap = 8;
-export const dockTabsHeight = 34;
+export const dockTabsHeight = 28;
+const miniHeight = { scenes:56, sources:56, controls:111, mixer:108, transitions:61, chat:142, broadcast:142 };
 const workspacePanels = [...dockPanels, 'stage'];
 const minimums = {
   scenes: [120, 102], sources: [135, 112], controls: [150, 163],
@@ -47,6 +48,8 @@ export function readDockLayout(raw) {
   }
   const tree = parse(raw?.tree);
   const layout = { tree: tree && [...corePanels, 'stage'].every(id => seen.has(id)) ? tree : classicLayout(raw), locked: raw?.locked === true };
+  const compact = dockPanels.filter(id => Array.isArray(raw?.compact) && raw.compact.includes(id));
+  if (compact.length) layout.compact = compact;
   for (const id of optionalPanels) {
     if (hasDock(layout.tree, id)) continue;
     if (raw?.[id + 'Hidden'] === true) layout[id + 'Hidden'] = true;
@@ -58,21 +61,27 @@ export function readDockLayout(raw) {
   return layout;
 }
 
-export function minimumDockSize(node) {
+export function minimumDockSize(node, compact = []) {
   if (node.panels) {
     const widths = node.panels.map(id => minimums[id][0]);
-    const heights = node.panels.map(id => minimums[id][1]);
+    const heights = compact.includes(node.active) ? [miniHeight[node.active]] : node.panels.map(id => minimums[id][1]);
     return [Math.max(...widths), Math.max(...heights) + (node.panels.length > 1 ? dockTabsHeight : 0)];
   }
-  const [a, b] = minimumDockSize(node.first);
-  const [c, d] = minimumDockSize(node.second);
+  const [a, b] = minimumDockSize(node.first,compact);
+  const [c, d] = minimumDockSize(node.second,compact);
   return node.axis === 'x' ? [a + c + dockGap, Math.max(b, d)] : [Math.max(a, c), b + d + dockGap];
 }
 
-export function projectDocks(tree, width, height) {
+export function projectDocks(tree, width, height, compact = []) {
   const leaves = [];
   const dividers = [];
+  function folded(node) {
+    return node.panels ? compact.includes(node.active) : folded(node.first) && folded(node.second);
+  }
   function visit(node, rect, key = 'root') {
+    if (folded(node)) {
+      rect = {...rect,height:Math.min(rect.height,minimumDockSize(node,compact)[1])};
+    }
     if (node.panels) {
       leaves.push({ node, rect });
       return;
@@ -82,8 +91,14 @@ export function projectDocks(tree, width, height) {
     const offset = across ? 'x' : 'y';
     const index = across ? 0 : 1;
     const available = rect[dimension] - dockGap;
-    const min = minimumDockSize(node.first)[index];
-    const max = available - minimumDockSize(node.second)[index];
+    let min = minimumDockSize(node.first,compact)[index];
+    let max = available - minimumDockSize(node.second,compact)[index];
+    // Project the compact sizes without changing any saved split ratios.
+    const a = folded(node.first), b = folded(node.second);
+    if (a !== b) {
+      if (a) max = min = Math.min(max,across ? Math.max(min,192) : min);
+      else min = max = Math.max(min,across ? Math.min(max,available-192) : max);
+    }
     const preferred = node.pixels ? (node.pixels > 0 ? node.pixels : available + node.pixels) : available * node.ratio;
     const value = limit(Math.round(preferred), min, max);
     const divider = { ...rect, [offset]: rect[offset] + value, [dimension]: dockGap };

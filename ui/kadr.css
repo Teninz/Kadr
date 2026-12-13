@@ -1,3 +1,20 @@
+#dialog:has(.obs-manager) [data-action=cancel] { display:none; }
+.obs-packages, .obs-pack { display:grid; gap:9px; min-width:0; }
+.obs-pack, .obs-stack { padding:10px 12px; border:1px solid var(--line); background:var(--recess); border-radius:5px; }
+.obs-stack[open] > :is(div, summary) { margin-bottom:8px; }
+.obs-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.obs-row > :is(strong, select, .obs-toggle) { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.obs-row .obs-toggle { text-align:left; background:transparent; color:var(--ink); }
+.obs-row .obs-toggle:hover { background:var(--hover); }
+.obs-toggle::before { content:'▸  '; color:var(--highlight); }
+.obs-toggle[aria-expanded=true]::before { content:'▾  '; }
+.obs-tags { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 2px; }
+.obs-tags span { padding:4px 8px; border-radius:3px; background:var(--raised); overflow-wrap:anywhere; }
+.obs-state,.obs-stack summary,.obs-catalog summary { color:var(--highlight); font-weight:600; }
+.obs-options:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr)); gap:8px; }
+.obs-options :is(details,p) { grid-column:1/-1; }
+.obs-options .field { min-width:0; }
+.obs-options input { max-width:100%; }
 :root {
   color-scheme: dark;
   font-family: 'Instrument Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;

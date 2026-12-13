@@ -1,0 +1,105 @@
+.profile-import, .profile-preview:not(:empty), .profile-fields { display:grid; gap:8px; min-width:0; }
+.profile-import { background:var(--recess); border:1px solid var(--line); padding:12px; border-radius:5px; }
+.profile-import .profile-import-row {display:flex; gap:6px; flex-wrap:wrap}
+.profile-import-row button:first-child { background:var(--focus); color:var(--selected); }
+.profile-import .settings-note:empty {display:none}
+.profile-import .settings-note, #settings-body .profile-import h4 {margin:0}
+.profile-import .profile-fields label.checkbox {align-items:start; padding:6px 5px; border-bottom:1px solid var(--line); cursor:pointer}
+.profile-fields label:hover {background:var(--raised)}
+.profile-fields small { display:block; font-size:12px; margin-top:3px; color:var(--muted); line-height:1.45; }
+.profile-import select {min-width:0;width:100%}
+.profile-fields button {justify-self:start}
+/* Editing tools stay inside the preview frame and outside its recorded pixels. */
+#stage .stage-views { padding:8px 10px; }
+#stage .stage-routing {padding-block:4px;}
+#stage .stage-head {padding-block:3px;}
+#stage .stage-routing :is(button,select), #stage .stage-head > button {height:24px;min-height:24px;padding-block:0;}
+#stage #canvas-tabs .canvas-tab button {height:24px;min-height:24px;padding-block:2px;}
+.dock-tabs .dock-tab {height:24px;min-height:24px;padding-block:1px;}
+#stage .preview-tools {
+  flex:none; margin:0 9px; padding:4px 0 5px; gap:4px;
+  background:transparent; border:0; border-top:1px solid var(--line); border-radius:0;
+}
+#stage .preview-tools :is(button,select), #stage .stage-meta :is(button,select) {
+  height:23px; min-height:23px; padding-block:1px; border-radius:4px;
+}
+#stage #preview-format {
+  display:block; min-width:106px; padding-inline:6px 2px; color:var(--ink);
+  background:var(--raised); border:1px solid var(--line); font-size:12px;
+}
+#stage #preview-format:enabled {cursor:pointer}
+#stage #preview-format:hover:enabled { border-color:var(--highlight); }
+#stage #preview-format option { background:var(--raised); color:var(--ink); }
+@container (max-width: 470px) {
+  #stage #canvas-record-drawings { width:26px; padding:3px; font-size:0; flex:none; }
+  #stage #canvas-record-drawings::before { margin:0; }
+}
+@container (max-width: 345px) {
+  #stage #routing-record-summary { display:none; }
+  #stage #preview-format { margin-left:0; margin-right:auto; }
+}
+@container (max-width: 750px) {
+  #stage .preview-tools:has(#source-actions:not([hidden])) :is([data-action=fit],#snap-toggle,#outline-toggle) {display:none}
+  #stage .preview-tools:has(#source-actions:not([hidden])) #more-preview-tools {display:inline-block}
+}
+@container (max-width: 500px) {
+  #stage .preview-tools [data-action=transform] {display:none}
+}
+.dock h2.dock-handle { flex-shrink:0; line-height:17px; padding:3px 29px 3px 8px; }
+.dock :is(.record-heading,.broadcast-heading) { padding-right:25px; flex:none; }
+.dock :is(.record-heading,.broadcast-heading) h2 {padding-right:2px}
+.dock .dock-fold {
+  position:absolute; right:3px; top:1px; width:21px; height:21px; min-height:0;
+  display:grid; place-items:center; padding:0; background:transparent; color:var(--muted);
+  border:1px solid transparent; border-radius:4px;
+}
+.dock .dock-fold::before {
+  content:''; width:6px; height:6px; border:solid currentColor; border-width:1.6px 1.6px 0 0;
+  transform:translateY(2px) rotate(-45deg);
+}
+.dock.is-mini .dock-fold { background:var(--focus); color:var(--selected); }
+.dock.is-mini .dock-fold::before {transform:translateY(-2px) rotate(135deg)}
+.dock .dock-fold:hover { background:var(--hover); border-color:var(--line); color:var(--ink); }
+.dock .toolbar { min-height:28px; padding:2px 4px; gap:2px; flex:none; }
+.dock .toolbar :is(button,.icon) { min-height:22px; height:22px; padding-block:0; border-radius:4px; }
+.dock .toolbar .icon { width:23px; padding:1px; }
+.dock .toolbar button:not(.icon) {font-size:12px; padding-inline:5px}
+.dock .toolbar .ui-symbol {width:14px;height:14px}
+.dock.controls .panel-content {padding:5px; gap:4px;}
+.dock.controls .panel-content button, .dock.transitions .panel-content :is(button,select) {
+  min-height:24px; padding-block:2px; line-height:1.2; border-radius:4px; font-size:12px;
+}
+.dock.controls .panel-content #stream { min-height:29px; padding-block:3px; font-size:13px; }
+.dock.controls .panel-content #record { min-height:26px; }
+.dock.controls .panel-content #stream svg {width:15px;height:15px}
+.dock .channel { padding:4px 3px 5px; gap:3px; }
+.dock .channel-top :is(.channel-gear,.channel-mute) {min-height:21px;height:21px;width:21px}
+.dock .mini-picker { display:none; }
+.dock.is-mini .mini-picker { display:block; margin:3px 5px; padding:1px 5px; min-width:0; height:23px; min-height:23px; font-size:12px; }
+.dock.is-mini :is(.toolbar,#scenes,#sources,#parallel-settings,#studio,[data-action=settings],[data-action=transition-editor]),
+.transitions.is-mini .field.split {display:none}
+.dock.transitions.is-mini .panel-content {display:flex; align-items:start; padding:4px 6px; gap:4px;}
+.dock.transitions.is-mini #transition {flex:1}
+.dock.transitions.is-mini #transition-now {width:auto;}
+.dock.mixer.is-mini #mixer {padding:1px 4px;overflow-y:auto}
+.dock.mixer.is-mini .channel {padding:2px 0;gap:1px;}
+.dock.mixer.is-mini .channel :is(.channel-grip,.meter-ruler,.channel-db,.channel-gear,.route-indicator) {display:none}
+.dock.mixer.is-mini .channel-bottom {grid-template-columns:minmax(0,1fr) minmax(40px,30%);gap:5px}
+.dock.mixer.is-mini .channel-bottom input {margin:3px 1px;height:5px}
+.dock.mixer.is-mini .channel .stereo-meter {gap:1px}
+.dock.mixer.is-mini .channel-top {min-height:19px}
+.dock.mixer.is-mini .channel-top .channel-mute {min-height:19px;height:19px}
+.dock.controls.is-mini .panel-content {gap:3px; padding:4px}
+.dock.controls.is-mini #stream-state {grid-row:3;white-space:nowrap}
+@container (max-width: 225px) {
+  .dock.controls .panel-content #record.recording {font-size:0}
+  .dock.controls .panel-content #stream[data-phase=idle] {font-size:0}
+  .dock.controls .panel-content #stream[data-phase=idle]::after {content:'Начать эфир';font-size:12px}
+  .dock .toolbar button:not(.icon) {font-size:11px; padding-inline:2px}
+  .dock .toolbar .icon {width:20px}
+  .dock .record-heading #capture-state {display:none}
+}
+@container (max-width: 185px) {
+  .dock.controls .panel-content :is(#studio,[data-action=settings]) {grid-column:auto; font-size:11px;padding-inline:0}
+  .dock.controls .panel-content #parallel-settings {font-size:11px; padding-inline:0}
+}

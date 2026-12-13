@@ -1,3 +1,4 @@
+import { releaseAudioFilters, updateAudioFilters } from './obs-filter-runtime.js';
 const audioTypes = new Set(['microphone', 'system']);
 const displayTypes = new Set(['display', 'game', 'system']);
 
@@ -325,6 +326,7 @@ export class MediaSources {
       resource.sides[0].gain.setTargetAtTime(1 - Math.max(0, balance), now, 0.015);
       resource.sides[1].gain.setTargetAtTime(1 + Math.min(0, balance), now, 0.015);
       resource.delay.delayTime.setValueAtTime((source?.syncOffset ?? 0) / 1000, now);
+      updateAudioFilters(resource,source,this.context);
       const settings = source?.audioFilters;
       resource.equalizer[0].frequency.setTargetAtTime(settings?.highpass || 0, now, .02);
       resource.equalizer[1].frequency.setTargetAtTime(settings?.lowpass || this.context.sampleRate / 2, now, .02);
@@ -402,6 +404,7 @@ export class MediaSources {
 
   dispose(resource) {
     if (!resource) return;
+    releaseAudioFilters(resource);
     this.finishPreview(resource);
     resource.cleanup?.();
     for (const track of resource.stream?.getTracks() ?? []) track.stop();

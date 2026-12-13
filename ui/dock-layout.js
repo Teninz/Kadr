@@ -4,7 +4,6 @@ import { hasDock, hideBroadcastDock, restoreBroadcastDock } from './dock-tree.js
 export { readDockLayout };
 
 const inset = 10;
-const toolbarHeight = 42;
 const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' };
 const directionNames = { left: 'Слева', right: 'Справа', top: 'Сверху', bottom: 'Снизу' };
 
@@ -27,7 +26,6 @@ function nearestEdge(rect, x, y, depth) {
 export function setupDockLayout(main, stage, read, write) {
   const panels = new Map([...main.querySelectorAll('[data-dock]')].map(panel => [panel.dataset.dock, panel]));
   const headings = new Map([...panels].map(([id, panel]) => [id, panel.querySelector('h2')]));
-  const tools = main.querySelector('.preview-tools');
   const work = make('div', 'dock-workspace');
   const guide = make('div', 'dock-drop-preview');
   const ghost = make('div', 'dock-drag-label');
@@ -49,7 +47,7 @@ export function setupDockLayout(main, stage, read, write) {
   main.append(work);
 
   function dimensions(tree) {
-    const [w, h] = minimumDockSize(tree);
+    const [w, h] = minimumDockSize(tree, read().compact);
     return { width: Math.max(w, main.clientWidth - 2 * inset), height: Math.max(h, main.clientHeight - 2 * inset) };
   }
 
@@ -127,21 +125,26 @@ export function setupDockLayout(main, stage, read, write) {
       heading.tabIndex = locked ? -1 : 0;
       heading.title = locked ? '' : 'Перетащите панель к краю, между панелями или на другую панель. С клавиатуры — Alt и стрелки.';
     }
-    const projection = { ...projectDocks(tree, width, height), width, height };
+    const projection = { ...projectDocks(tree, width, height, layout.compact), width, height };
     if (!preview) placement = projection;
     const tabs = new Set();
     const handles = new Set();
     const visible = new Set();
     for (const { node, rect } of projection.leaves) {
       if (node.active === 'stage') {
-        setRect(stage, { ...rect, height: rect.height - toolbarHeight - dockGap });
-        setRect(tools, { ...rect, y: rect.y + rect.height - toolbarHeight, height: toolbarHeight });
+        setRect(stage, rect);
         continue;
       }
       const grouped = node.panels.length > 1;
       const content = { ...rect, height: rect.height - (grouped ? dockTabsHeight : 0) };
       for (const id of node.panels) {
         const panel = panels.get(id);
+        const compact = Boolean(layout.compact?.includes(id));
+        panel.classList.toggle('is-mini',compact);
+        const toggle = panel.querySelector('.dock-fold');
+        toggle.setAttribute('aria-expanded',!compact);
+        toggle.title = (compact ? 'Развернуть' : 'Свернуть') + ' · ' + title(id);
+        toggle.setAttribute('aria-label',toggle.title);
         visible.add(id);
         panel.hidden = id !== node.active;
         setRect(panel, content);
@@ -168,7 +171,7 @@ export function setupDockLayout(main, stage, read, write) {
 
   function activate(id) {
     const layout = structuredClone(read());
-    const group = projectDocks(layout.tree, placement.width, placement.height).leaves.find(({ node }) => node.panels.includes(id))?.node;
+    const group = projectDocks(layout.tree, placement.width, placement.height, layout.compact).leaves.find(({ node }) => node.panels.includes(id))?.node;
     if (!group || group.active === id) return;
     group.active = id;
     commit(layout);
@@ -221,7 +224,7 @@ export function setupDockLayout(main, stage, read, write) {
     }
     drag.plan = placeDock(read().tree, drag.id, target.target, target.side);
     const { width, height } = dimensions(drag.plan);
-    const { rect } = projectDocks(drag.plan, width, height).leaves.find(({ node }) => node.panels.includes(drag.id));
+    const { rect } = projectDocks(drag.plan, width, height, read().compact).leaves.find(({ node }) => node.panels.includes(drag.id));
     render({ ...read(), tree: drag.plan }, true);
     setRect(guide, rect);
     guide.textContent = target.side === 'tabs' ? `Вкладка · ${title(target.target)}`
@@ -278,7 +281,7 @@ export function setupDockLayout(main, stage, read, write) {
   function beginSize(event, key) {
     if (read().locked || event.button !== 0 || drag || size) return;
     const layout = structuredClone(read());
-    const divider = projectDocks(layout.tree, placement.width, placement.height).dividers.find(item => item.key === key);
+    const divider = projectDocks(layout.tree, placement.width, placement.height, layout.compact).dividers.find(item => item.key === key);
     const coordinate = divider.node.axis === 'x' ? 'clientX' : 'clientY';
     work.classList.remove('is-animating');
     size = { layout, divider, coordinate, pointer: event.pointerId, start: event[coordinate], changed: false };
@@ -301,7 +304,7 @@ export function setupDockLayout(main, stage, read, write) {
   function keyboardSize(event, key) {
     if (read().locked || drag || size) return;
     const layout = structuredClone(read());
-    const divider = projectDocks(layout.tree, placement.width, placement.height).dividers.find(item => item.key === key);
+    const divider = projectDocks(layout.tree, placement.width, placement.height, layout.compact).dividers.find(item => item.key === key);
     const keys = divider.node.axis === 'x' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
     const step = keys.indexOf(event.key);
     if (step < 0 && !['Home', 'End'].includes(event.key)) return;
@@ -335,6 +338,20 @@ export function setupDockLayout(main, stage, read, write) {
   for (const [id, panel] of panels) {
     const heading = headings.get(id);
     panel.id ||= `dock-panel-${id}`;
+    const fold = make('button','dock-fold');
+    fold.type='button';
+    fold.setAttribute('aria-controls',panel.id);
+    fold.addEventListener('click',()=>{
+      if (drag || size) return;
+      const layout = {...read()};
+      const ids = new Set(layout.compact);
+      if (ids.has(id)) ids.delete(id); else ids.add(id);
+      if (ids.size) layout.compact=[...ids]; else delete layout.compact;
+      commit(layout,true);
+      const body=panel.querySelector('.panel-content, .item-list');
+      if (body && ids.has(id)) body.scrollTop=0;
+    });
+    panel.append(fold);
     heading.classList.add('dock-handle');
     heading.addEventListener('pointerdown', event => beginDrag(event, id));
     heading.addEventListener('keydown', event => keyboardMove(event, id));

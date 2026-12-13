@@ -53,13 +53,14 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
     cwd: runtime.bin, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, PATH: `${runtime.bin};${dirname(plugin.dll)};${process.env.PATH ?? ''}` },
   });
-  let bytes = Buffer.alloc(0);
+  let bytes = Buffer.alloc(0), partial, filled = 0;
   let diagnostics = '';
   let exited = false;
   let failure;
   let terminate;
   let serial = 0;
   const pending = new Map();
+  const blocks = [];
   const done = new Promise(resolve => child.once('close', resolve));
   const close = () => {
     if (exited || terminate) return;
@@ -75,7 +76,16 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
     child.stdin.on('error', () => {});
     child.stderr.on('data', chunk => { diagnostics = (diagnostics + chunk).slice(-1500); });
     child.stdout.on('data', chunk => {
-      bytes = bytes.length ? Buffer.concat([bytes, chunk]) : chunk;
+      if (partial) {
+        const n = Math.min(chunk.length,partial.length-filled);
+        chunk.copy(partial,filled,0,n);
+        filled += n;
+        if (filled < partial.length) return;
+        bytes = partial;
+        partial = null;
+        chunk = chunk.subarray(n);
+      }
+      if (chunk.length) bytes = bytes.length ? Buffer.concat([bytes, chunk]) : chunk;
       while (bytes.length >= 8) {
         const start = bytes.indexOf(marker);
         if (start < 0) { bytes = bytes.subarray(-3); return; }
@@ -86,7 +96,12 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
           bytes = bytes.subarray(4);
           continue;
         }
-        if (bytes.length < 8 + length) return;
+        if (bytes.length < 8 + length) {
+          partial = Buffer.allocUnsafe(8+length);
+          filled = bytes.copy(partial);
+          bytes = Buffer.alloc(0);
+          return;
+        }
         const frame = bytes.subarray(8, 8 + length);
         bytes = bytes.subarray(8 + length);
         if (kind === 'capture' && frame[0] === 123) {
@@ -103,7 +118,11 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
           continue;
         }
         clearTimeout(timer);
-        onFrame?.(frame);
+        if (kind === 'filter' && blocks.length) {
+          const block = blocks.shift();
+          clearTimeout(block.timer);
+          block.resolve(frame);
+        } else onFrame?.(frame);
         resolve(frame);
       }
     });
@@ -118,13 +137,21 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
         operation.reject(failure);
       }
       pending.clear();
+      for (const block of blocks.splice(0)) { clearTimeout(block.timer); block.reject(failure); }
       reject(failure);
     });
   });
   const send = message => {
     if (!exited && !terminate) child.stdin.write(JSON.stringify(message) + '\n', 'utf8');
   };
-  return { first, close, done, send, error: () => failure, request(message) {
+  return { first, close, done, send, error: () => failure, block(data) {
+    if (failure || terminate || blocks.length >= 8) throw failure ?? Error('Фильтр не успевает обработать данные.');
+    return new Promise((resolve,reject) => {
+      const timer = setTimeout(() => { reject(Error('Нет ответа от фильтра OBS.')); close(); },5000);
+      blocks.push({resolve,reject,timer});
+      child.stdin.write(data);
+    });
+  }, request(message) {
     if (failure || terminate) return Promise.reject(failure ?? Error('Источник плагина закрыт.'));
     const number = ++serial;
     return new Promise((resolve, reject) => {
@@ -160,15 +187,32 @@ export function installObsSources(allowed, window, resources, profile) {
     } finally { probe.close(); }
   });
   const open = new Map();
+  let builtins;
+  const builtinId = 'obs-filters';
+  const probePlugin = async (plugin,config) => {
+    await mkdir(config,{recursive:true});
+    const probe = hostFrames(executable,await runtime(),plugin,config,'probe','','',640,360);
+    try { return JSON.parse((await probe.first).toString('utf8')); }
+    finally { probe.close(); await probe.done; }
+  };
+  async function builtinFilters() {
+    const base = join(resources,'ObsRuntime','core',builtinId);
+    const plugin = {id:builtinId,title:'Фильтры OBS Studio',dll:join(base,'obs-filters.dll'),data:join(base,'data')};
+    return {...plugin,...await probePlugin(plugin,join(storage,builtinId,'config'))};
+  }
   const registering = new Map();
   const entries = async () => {
     await mkdir(storage, { recursive: true });
     return (await readdir(storage, { withFileTypes: true })).filter(entry => entry.isDirectory() && keyPattern.test(entry.name));
   };
   async function installed(id) {
+    if (id === builtinId) return builtins ??= builtinFilters().catch(e=>{builtins=null;throw e;});
     if (typeof id !== 'string' || !keyPattern.test(id)) throw Error('Сначала выберите пакет плагина.');
     const file = join(storage, id, 'plugin.json');
-    try { return JSON.parse(await readFile(file, 'utf8')); }
+    try {
+      const entry = JSON.parse(await readFile(file,'utf8'));
+      return {...entry,disabled:await fileExists(join(storage,id,'disabled'))};
+    }
     catch { throw Error('Пакет OBS отсутствует в этом профиле. Добавьте его в свойствах источника.'); }
   }
   async function register(chosen) {
@@ -183,7 +227,7 @@ export function installObsSources(allowed, window, resources, profile) {
       const environment = await runtime();
       const folder = join(storage, id);
       const existing = await installed(id).catch(() => null);
-      if (existing && archive) return existing;
+      if (existing?.schema === 2 && archive) return existing;
       await mkdir(storage, { recursive: true });
       const scratch = await mkdtemp(join(storage, 'import-'));
       try {
@@ -196,11 +240,14 @@ export function installObsSources(allowed, window, resources, profile) {
           try { await run(executable, ['unpack', chosen, unpacked], { windowsHide: true, timeout: 30000 }); }
           catch (error) { throw Error(error.stderr?.trim() || 'Не удалось распаковать архив плагина OBS.'); }
           const dlls = await pluginFiles(unpacked);
-          const standard = dlls.filter(path => /[\\/]obs-plugins[\\/]64bit[\\/]/i.test(path));
+          const standard = dlls.filter(path => /[\\/](?:obs-plugins|bin)[\\/]64bit[\\/]/i.test(path));
           const candidates = await Promise.all((standard.length ? standard : dlls).map(async path => ({
             path, data: await dataDirectory(path, config),
           })));
-          const named = candidates.filter(({ path, data }) => basename(path, '.dll').toLowerCase() === basename(data).toLowerCase());
+          const named = candidates.filter(({ path, data }) => {
+            const name = basename(path, '.dll').toLowerCase();
+            return [basename(data),basename(dirname(path)),basename(dirname(dirname(dirname(path))))].some(x=>x.toLowerCase()===name);
+          });
           const modules = named.length === 1 ? named : candidates;
           if (modules.length !== 1) throw Error(modules.length
             ? 'В архиве несколько DLL. Распакуйте его и выберите DLL нужного плагина.'
@@ -215,10 +262,8 @@ export function installObsSources(allowed, window, resources, profile) {
           probe.close();
           await probe.done;
         }
-        if (!result.sources.length) throw Error('Плагин не зарегистрировал ни одного видеоисточника OBS.');
         const relocated = path => path === scratch || path.startsWith(scratch + '\\') ? folder + path.slice(scratch.length) : path;
-        const plugin = { id, title: basename(chosen), dll: relocated(dll), data: relocated(binary.data),
-          version: result.version, sources: result.sources };
+        const plugin = { id, title: basename(chosen), dll: relocated(dll), data: relocated(binary.data), ...result };
         await writeFile(join(scratch, 'plugin.json'), JSON.stringify(plugin));
         if (existing) {
           await writeFile(join(folder, 'plugin.json'), JSON.stringify(plugin));
@@ -229,7 +274,10 @@ export function installObsSources(allowed, window, resources, profile) {
     registering.set(id, task);
     return task;
   }
-  const publicInfo = ({ id, title, version, sources }) => ({ id, title, version, sources });
+  const publicInfo = ({id,title,version,sources=[],filters=[],transitions=[],encoders=[],outputs=[],services=[],disabled=false}) =>
+    ({id,title,version,sources,filters,transitions,encoders,outputs,services,disabled});
+  const videoInfo = plugin => ({...publicInfo(plugin),sources:plugin.sources.filter(entry=>entry.flags===undefined || (entry.flags&1))});
+  const packages = async () => (await Promise.all((await entries()).map(entry => installed(entry.name).catch(()=>null)))).filter(Boolean);
   const stop = handle => {
     const item = open.get(handle);
     if (!item) return;
@@ -237,8 +285,19 @@ export function installObsSources(allowed, window, resources, profile) {
     item.process?.close();
   };
   ipcMain.handle('kadr:obs-list', async event => {
-    if (allowed(event)) return (await Promise.all((await entries()).map(entry => installed(entry.name).catch(() => null))))
-      .filter(Boolean).map(publicInfo);
+    if (allowed(event)) return (await packages()).filter(p=>!p.disabled).map(videoInfo).filter(p=>p.sources.length);
+  });
+  ipcMain.handle('kadr:obs-modules',async event=>{
+    if (!allowed(event)) return [];
+    return [await installed(builtinId),...await packages()].map(publicInfo);
+  });
+  ipcMain.handle('kadr:obs-enable',async (event,id,enable)=>{
+    if (!allowed(event) || !keyPattern.test(id) || typeof enable !== 'boolean') throw Error('Недоступный пакет.');
+    await installed(id);
+    const file=join(storage,id,'disabled');
+    if (enable) await rm(file,{force:true});
+    else await writeFile(file,'');
+    return publicInfo(await installed(id));
   });
   ipcMain.handle('kadr:obs-import', async event => {
     if (!allowed(event)) return null;
@@ -249,23 +308,87 @@ export function installObsSources(allowed, window, resources, profile) {
     });
     if (chosen.canceled) return null;
     if (!['.zip', '.dll'].includes(extname(chosen.filePaths[0]).toLowerCase())) throw Error('Выберите пакет ZIP или модуль DLL.');
+    const consent = await dialog.showMessageBox(window(),{type:'warning',title:'Добавить плагин OBS',
+      message:basename(chosen.filePaths[0]),detail:'Для проверки КАДР запустит код модуля с правами вашего пользователя. Добавляйте только плагины из доверенных источников.',
+      buttons:['Отмена','Добавить'],defaultId:0,cancelId:0});
+    if (consent.response !== 1) return null;
     return publicInfo(await register(chosen.filePaths[0]));
   });
   async function selectedPlugin(id, source) {
     const plugin = await installed(id);
-    if (typeof source !== 'string' || !sourcePattern.test(source) || !plugin.sources.some(entry => entry.id === source))
+    if (plugin.disabled) throw Error('Включите пакет в меню «Плагины».');
+    if (typeof source !== 'string' || !sourcePattern.test(source) || !videoInfo(plugin).sources.some(entry => entry.id === source))
       throw Error('Выберите видеоисточник из этого плагина.');
     return plugin;
   }
-  ipcMain.handle('kadr:obs-inspect', async (event, id, source) => {
+  ipcMain.handle('kadr:obs-path',async (event,style)=>{
+    if (!allowed(event)) return;
+    if (style === 1) {
+      const selected=await dialog.showSaveDialog(window(),{title:'Путь для сохранения файла плагина'});
+      return selected.canceled ? null : selected.filePath;
+    }
+    const selected=await dialog.showOpenDialog(window(),{title:'Выбор пути для плагина',
+      properties:[style === 2 ? 'openDirectory' : 'openFile','dontAddToRecent']});
+    return selected.canceled ? null : selected.filePaths[0];
+  });
+  ipcMain.handle('kadr:obs-inspect', async (event, id, source, settings) => {
     if (!allowed(event)) return null;
-    const plugin = await selectedPlugin(id, source);
+    const plugin = await installed(id);
+    if (plugin.disabled || ![...plugin.sources,...(plugin.filters ?? [])].some(item=>item.id===source))
+      throw Error('Компонент не найден или отключён.');
     const config = await mkdtemp(join(storage, 'inspect-'));
     try {
-      const probe = hostFrames(executable, await runtime(), plugin, config, 'inspect', source, '', 640, 360);
+      let file='';
+      if (settings && settings !== '{}') {
+        if (typeof settings !== 'string' || settings.length>128000 || !plugin.filters?.some(f=>f.id===source))
+          throw Error('Проверьте параметры фильтра.');
+        file=join(config,'settings.json');
+        await writeFile(file,settings);
+      }
+      const probe = hostFrames(executable, await runtime(), plugin, config, 'inspect', source, file, 640, 360);
       try { return JSON.parse((await probe.first).toString('utf8')); }
       finally { probe.close(); await probe.done; }
     } finally { await rm(config, { recursive: true, force: true }); }
+  });
+  ipcMain.handle('kadr:obs-filter-open',async (event,handle,kind,chain,w,h)=>{
+    const audio=kind==='audio';
+    if (!allowed(event) || !handlePattern.test(handle) || open.has(handle) || !['audio','video'].includes(kind) ||
+        !Array.isArray(chain) || !chain.length || chain.length>8 || ![w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=1920) || w*h>1920*1080)
+      throw Error('Проверьте параметры фильтров.');
+    const item={bytes:audio ? 8192 : w*h*4};
+    open.set(handle,item);
+    const config=join(storage,'processors',handle);
+    try {
+      const specs=[];
+      for(const entry of chain) {
+        const plugin=await installed(entry.plugin);
+        const desc=plugin.filters?.find(f=>f.id===entry.id);
+        if (plugin.disabled || !desc || (desc.flags&1024) || !(desc.flags & (audio?2:1)) || (!audio && (desc.flags&4)) ||
+            typeof entry.settings!=='string' || entry.settings.length>128000)
+          throw Error('Фильтр отключён или несовместим с этим источником.');
+        specs.push({dll:plugin.dll,data:plugin.data,id:entry.id,settings:entry.settings});
+      }
+      const env=await runtime();
+      await mkdir(config,{recursive:true});
+      const file=join(config,'chain.json');
+      await writeFile(file,JSON.stringify(specs));
+      if (open.get(handle)!==item) throw Error('Подключение отменено.');
+      item.process=hostFrames(executable,env,specs[0],config,'filter',kind,file,w,h);
+      await item.process.first;
+      await rm(file,{force:true});
+    } catch(e) { stop(handle); throw e; }
+    finally {
+      const cleanup=()=>rm(config,{force:true,recursive:true}).catch(()=>{});
+      if (item.process) void item.process.done.then(cleanup); else await cleanup();
+    }
+  });
+  ipcMain.handle('kadr:obs-filter-frame',async (event,handle,bytes)=>{
+    const item=open.get(handle);
+    if(!allowed(event)||!item?.bytes||!(bytes instanceof Uint8Array)||bytes.length!==item.bytes)
+      throw Error('Недопустимый блок фильтра.');
+    const result=await item.process.block(bytes);
+    if(result.length!==item.bytes)throw Error('Размер ответа фильтра не совпал.');
+    return result;
   });
   ipcMain.handle('kadr:obs-saved-settings', async (event, source) => {
     if (!allowed(event) || typeof source !== 'string' || !sourcePattern.test(source)) return [];
@@ -333,7 +456,7 @@ export function installObsSources(allowed, window, resources, profile) {
   ipcMain.handle('kadr:obs-frame', (event, handle, revision) => {
     if (!allowed(event)) return null;
     const item = open.get(handle);
-    if (!item) return null;
+    if (!item || item.bytes) return null;
     const error = item.process?.error();
     if (error) return { error: error.message };
     const events = [...item.events.values()];
@@ -345,17 +468,17 @@ export function installObsSources(allowed, window, resources, profile) {
     if (!allowed(event) || !['describe', 'button', 'draft', 'update'].includes(command?.kind) || JSON.stringify(command).length > 150000)
       throw Error('Неизвестная команда плагина.');
     const process = open.get(handle)?.process;
-    if (!process) throw Error('Источник плагина отключён.');
+    if (!process || open.get(handle)?.bytes) throw Error('Источник плагина отключён.');
     return process.request(command);
   });
   ipcMain.on('kadr:obs-input', (event, handle, command) => {
-    if (allowed(event) && ['focus', 'move', 'click', 'wheel', 'key', 'hotkey'].includes(command?.kind) &&
+    if (allowed(event) && !open.get(handle)?.bytes && ['focus', 'move', 'click', 'wheel', 'key', 'hotkey'].includes(command?.kind) &&
       JSON.stringify(command).length < 4096) open.get(handle)?.process?.send(command);
   });
   ipcMain.on('kadr:obs-close', (event, handle) => { if (allowed(event)) stop(handle); });
   return () => {
     for (const handle of open.keys()) stop(handle);
-    for (const action of ['list', 'import', 'inspect', 'saved-settings', 'open', 'frame', 'request']) ipcMain.removeHandler(`kadr:obs-${action}`);
+    for (const action of ['list','modules','enable','filter-open','filter-frame','import', 'inspect','path', 'saved-settings', 'open', 'frame', 'request']) ipcMain.removeHandler(`kadr:obs-${action}`);
     ipcMain.removeAllListeners('kadr:obs-close');
     ipcMain.removeAllListeners('kadr:obs-input');
   };

@@ -1,7 +1,10 @@
+import { readObsStack } from './source-config.js';
+import { filterEditor, pluginManager } from './obs-plugins.js';
+import { pruneVideoFilters } from './obs-filter-runtime.js';
 import { asset, MediaSources, storeImport } from './media.js';
 import { mediaSources, packCollection, unpackCollection, remapMedia, retiredImports, shareable } from './collection-archive.js';
 import { captureFps, defaultBackground, defaultOutput, formats, frameRates, MAX_OUTPUTS, MAX_VIDEO_RATE,
-  MIN_VIDEO_RATE, readPresets, readRecording, resolutions, validBackground, validFps } from './recording-config.js';
+  MIN_VIDEO_RATE, readPresets, readRecording, resolutions, replayDurations, validBackground, validFps } from './recording-config.js';
 import { engineConfig, Recorder, recordingApi } from './recording.js';
 import { encodingFor, encodingLabel } from './record-encoders.js';
 import { folderButton, recovering, showRecovery } from './recovery.js';
@@ -98,6 +101,7 @@ function readProject(input) {
       text: typeof source.text === 'string' ? source.text.slice(0, 500) : '',
       color: color(source.color, '#ffffff'), size: clamp(number(source.size, 90), 12, 400),
       ...audioProperties(source), ...transformProperties(source), ...visualFilters(source), ...groupFields(source),
+      obsVideo:readObsStack(source.obsVideo),
       visible: source.visible !== false, locked: source.locked === true,
       captureAudio: source.captureAudio === true,
       ...(source.type === 'application' ? { kind: 'application',
@@ -1027,10 +1031,47 @@ function item(id, label, active, callback) {
   return row;
 }
 
+const quickSize = $('preview-format');
+quickSize.replaceChildren(...resolutions.map(size => new Option(size.replace('x',' × '),size)));
+function sizeTarget() {
+  const s = project.settings;
+  if (activeCanvas()) return 'Запись всех холстов';
+  return s.width === s.outputWidth && s.height === s.outputHeight ? 'Холст и запись' : 'Основной холст';
+}
+function syncQuickSize() {
+  const s = project.settings;
+  quickSize.value = activeCanvas() ? s.outputWidth+'x'+s.outputHeight : s.width+'x'+s.height;
+  quickSize.disabled = recorder.phase !== 'idle' || streamer.phase !== 'idle' || preparingOutput.size > 0;
+  quickSize.title = quickSize.disabled ? 'Доступно после завершения записи и эфира' : sizeTarget()+' · изменить разрешение';
+  quickSize.setAttribute('aria-label',quickSize.title);
+}
+quickSize.onchange = () => {
+  const size=quickSize.value;
+  syncQuickSize();
+  if (quickSize.disabled || !resolutions.includes(size) || size===quickSize.value) return;
+  if (replayBuffer.active || outputs.camera || drag) return message('Завершите перемещение, буфер повтора или вывод виртуальной камеры перед сменой разрешения.',true);
+  const s=project.settings, target=sizeTarget();
+  const [width,height]=size.split('x').map(Number);
+  if (activeCanvas() || (s.width===s.outputWidth && s.height===s.outputHeight)) {
+    s.outputWidth=width; s.outputHeight=height;
+  }
+  if (!activeCanvas()) Object.assign(s,{width,height});
+  configureCanvas();
+  save();
+  refresh();
+  message(target+' · '+size.replace('x',' × '));
+};
+$('mini-scenes').onchange = e => selectScene(project.scenes.find(s=>s.id===e.target.value));
+$('mini-sources').onchange = e => selectSource(canvasScene().sources.find(s=>s.id===e.target.value));
+
 function refresh() {
   const scene = selected();
   updateCanvasComposition();
   const editing = canvasScene();
+  $('mini-scenes').replaceChildren(...project.scenes.map(s=>new Option(s.name,s.id,false,s===scene)));
+  $('mini-sources').replaceChildren(new Option(editing.sources.length?'Выбрать источник':'Нет источников',''),
+    ...editing.sources.map(s=>new Option(s.name,s.id)));
+  $('mini-sources').disabled=!editing.sources.length;
   const output = activeCanvas();
   const studioPreview = studio && !output;
   refreshStages();
@@ -1138,7 +1179,7 @@ function refresh() {
   $('transition-now').hidden = !studioPreview;
   updateStudio();
   $('studio').setAttribute('aria-pressed', studio);
-  $('preview-format').textContent = output ? `${project.settings.outputWidth} × ${project.settings.outputHeight}` : `${project.settings.width} × ${project.settings.height}`;
+  syncQuickSize();
   $('snap-toggle').setAttribute('aria-pressed', project.settings.snapEnabled);
   $('outline-toggle').setAttribute('aria-pressed', project.settings.showOutline !== false);
   $('fps').textContent = `${project.settings.fps} FPS`;
@@ -1150,6 +1191,7 @@ function refresh() {
 }
 
 function refreshSourceTools() {
+  $('mini-sources').value = sourceId ?? '';
   const scene = canvasScene();
   const source = currentSource();
   const multi = selection.size > 1;
@@ -1513,7 +1555,7 @@ async function toggleReplay() {
     message('Буфер повтора выключен.');
     return;
   }
-  const seconds = options(Object.fromEntries([10, 15, 30, 45, 60, 90].map(value => [value, `${value} с`])), project.recording.replaySeconds);
+  const seconds = options(Object.fromEntries(replayDurations.map(value => [value, `${value} с`])), project.recording.replaySeconds);
   openDialog('Буфер повтора', [field('Сколько секунд хранить', seconds),
     element('p', 'settings-note', 'Ctrl+Shift+F10 сохраняет последние секунды программы и общий звук в подпапку «Повторы».')], async () => {
     await requestDevices('replay', programAudioSources());
@@ -2093,10 +2135,13 @@ function videoFiltersDialog(source) {
   chroma.append(element('legend', '', 'Хромакей'), field('Удалять цвет из видеослоя', key),
     formGrid(field('Цвет', color), field('Допуск, %', tolerance), field('Смягчение, %', feather), field('Подавление оттенка, %', spill)));
   chroma.hidden = ['text', 'color'].includes(source.type);
+  const obs = filterEditor(source,'video');
   openDialog(`Фильтры · ${source.name}`, [
+    obs.element,
     formGrid(...controls.map(([, label, , input]) => field(label, input))), chroma,
   ], () => {
     const finish = startEdit('Фильтры', false, null);
+    source.obsVideo = obs.read();
     Object.assign(source, visualFilters({ ...Object.fromEntries(controls.map(([key, , scale, input]) => [key, input.valueAsNumber / scale])),
       key: key.checked, keyColor: color.value, keyTolerance: tolerance.valueAsNumber / 100, keySmoothness: feather.valueAsNumber / 100, keySpill: spill.valueAsNumber / 100 }));
     finish();
@@ -2115,10 +2160,13 @@ function audioFiltersDialog(source) {
   ];
   const controls = fieldSpec.map(([key, title, min, max]) =>
     [key, title, min === undefined ? input('checkbox', settings[key]) : numberField(settings[key], min, max)]);
+  const obs = filterEditor(source,'audio');
   openDialog(`Аудиофильтры · ${source.name}`, [
+    obs.element,
     element('p', 'settings-note', 'Нулевой срез оставляет весь диапазон. Ослабление снижает шум ниже заданного порога.'),
     formGrid(...controls.map(([, title, control]) => field(title, control))),
   ], () => {
+    source.obsAudio = obs.read();
     source.audioFilters = readAudioFilters(Object.fromEntries(controls.map(([key, , control]) =>
       [key, control.type === 'checkbox' ? control.checked : control.valueAsNumber])));
     updateProgramAudio();
@@ -2278,7 +2326,7 @@ function paintSourcePreview(context, source, thumbnail) {
   return false;
 }
 
-function editSource(existing, audio = false) {
+function editSource(existing, audio = false, initialType) {
   const scene = existing ? project.scenes.find(scene => scene.sources.includes(existing)) : selected();
   if (!scene) return;
   if (!existing && scene.sources.length >= 100) return message('В сцене уже 100 источников.', true);
@@ -2740,6 +2788,7 @@ function editSource(existing, audio = false) {
     if (!committed) media.disconnect(draftId);
   });
   catalog.show();
+  if (initialType) catalog.select(initialType);
 
 }
 
@@ -2812,6 +2861,7 @@ function settings(startTab, focusedCanvasId = canvasId) {
 }
 
 function updateSettingsAccess() {
+  syncQuickSize();
   const busy = recorder.phase !== 'idle' || streamer.phase !== 'idle';
   for (const button of document.querySelectorAll('.controls :is(#parallel-settings, [data-action=settings])')) {
     button.disabled = busy;
@@ -2865,6 +2915,7 @@ async function outputButton(kind, action, output) {
   if (output.phase !== 'idle' || !quickStart[kind]) return action();
   const button = $(kind === 'live' ? 'stream' : 'record');
   preparingOutput.add(kind);
+  syncQuickSize();
   button.disabled = true;
   const caption = button.textContent;
   button.textContent = 'Подготовка…';
@@ -2875,6 +2926,7 @@ async function outputButton(kind, action, output) {
     throw error;
   } finally {
     preparingOutput.delete(kind);
+    syncQuickSize();
     if (output.phase === 'idle') {
       button.textContent = caption;
       if (kind === 'live') button.prepend(symbol('broadcast'));
@@ -3685,6 +3737,9 @@ async function importCollection(file, previous = false) {
         if (!source.assetId || !await asset('get', source.assetId)) missing.push(source);
       }
     }
+    if (!previous) for (const source of [...incoming.recording.defaultAudio,...incoming.scenes.flatMap(scene=>scene.sources)]) {
+      for (const entry of [...source.obsAudio,...(source.obsVideo ?? [])]) entry.enabled = false;
+    }
     if ($('dialog').open || $('settings-dialog').open) throw Error('Закройте открытое окно и повторите импорт.');
     message('');
     const progress = element('div', 'settings-note');
@@ -3860,7 +3915,18 @@ function editChatAppearance(target = 'panel') {
   }, 'Применить', true);
 }
 
+setInterval(() => pruneVideoFilters(),3000);
+window.addEventListener('kadr:filter-error',e=>message('Фильтр OBS · ' + e.detail,true));
+if (!window.kadrDesktop?.obsModules) document.querySelector('[data-menu=plugins]').hidden = true;
 const actions = {
+  'obs-manager': () => openDialog('Плагины OBS',[pluginManager()],()=>{},'Готово',true),
+  'obs-add': () => editSource(undefined,false,'obs-plugin'),
+  'obs-filters': () => {
+    const source = allSources().find(s => s.id === currentSource()?.id);
+    if (!source) return message('Сначала выберите источник на холсте или в списке.');
+    if (audioOnly(source)) audioFiltersDialog(source);
+    else videoFiltersDialog(source);
+  },
   'discard-draft': resetStudio,
   'layer-undo': () => stepLayers(false),
   'layer-redo': () => stepLayers(true),
@@ -4024,6 +4090,7 @@ function hotkeyActions() {
   })))];
 }
 const menus = {
+  plugins: [['Менеджер плагинов…','obs-manager'],['Добавить источник OBS…','obs-add'],['Фильтры выбранного источника…','obs-filters']],
   file: [['Настройки', 'settings'], ['Настройки трансляции', 'stream-settings'], ['Данные эфира Twitch…', 'twitch-broadcast'],
     ['Параллельная запись', 'parallel-settings'], ['Буфер повтора…', 'replay-toggle'], ['Сохранить повтор', 'replay-save'],
     ['Внешнее управление…', 'remote-control'], ['Последняя запись', 'recording-result'],

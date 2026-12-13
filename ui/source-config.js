@@ -1,6 +1,22 @@
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const number = (value, fallback) => Number.isFinite(value) ? value : fallback;
 
+export function readObsStack(chain) {
+  const result = [];
+  if (!Array.isArray(chain)) return result;
+  for (const entry of chain.slice(0, 8)) {
+    if (![entry?.plugin,entry?.id].every(id => typeof id === 'string' && /^[a-zA-Z0-9._-]{1,160}$/.test(id))) continue;
+    const settings = entry.settings ?? '{}';
+    if (typeof settings !== 'string' || settings.length > 128000) continue;
+    try {
+      const obj = JSON.parse(settings);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) continue;
+    } catch { continue; }
+    result.push({plugin:entry.plugin,id:entry.id,label:String(entry.label || entry.id).slice(0,160),enabled:entry.enabled !== false,settings});
+  }
+  return result;
+}
+
 export function audioProperties(source) {
   return {
     sendLive: source?.sendLive !== false, sendVod: source?.sendVod !== false,
@@ -9,6 +25,7 @@ export function audioProperties(source) {
     balance: clamp(number(source?.balance, 0), -1, 1), mono: source?.mono === true,
     syncOffset: clamp(number(source?.syncOffset, 0), 0, 5000),
     audioFilters: readAudioFilters(source?.audioFilters),
+    obsAudio: readObsStack(source?.obsAudio),
   };
 }
 

@@ -1,8 +1,18 @@
-import { app, ipcMain, shell, dialog } from 'electron';
+import { app, ipcMain, shell, dialog, net } from 'electron';
 import { readFile, mkdir, rename, writeFile, unlink, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { checkRelease, downloadRelease, loadUI, repo, validated, verifyFile } from './update-core.mjs';
+
+// A CDN may negotiate TLS differently with Chromium and Node. Both transports
+// verify certificates and pass through the same URL, size and signature checks.
+export async function fetchUpdate(url, options) {
+  try { return await fetch(url,options); }
+  catch (error) {
+    if (options.signal?.aborted || !(error instanceof TypeError)) throw error;
+    return net.fetch(url, {...options, credentials:'omit'});
+  }
+}
 
 export async function initializeUpdates(root, resources, trusted, getWindow) {
   const installed = app.getVersion();
@@ -61,13 +71,13 @@ export async function initializeUpdates(root, resources, trusted, getWindow) {
       if (action === 'check') {
         plan = null;
         path = null;
-        plan = await checkRelease(fetch, version, runtime, key, AbortSignal.any([current.signal, AbortSignal.timeout(18000)]));
+        plan = await checkRelease(fetchUpdate, version, runtime, key, AbortSignal.any([current.signal, AbortSignal.timeout(18000)]));
         return plan ? {version, next:plan.version, mode:plan.mode, size:plan.size} : {version};
       }
       if (!plan || !app.isPackaged) return {error:'Повторите проверку в установленном приложении.'};
       if (action === 'download') {
         const signal = AbortSignal.any([current.signal, AbortSignal.timeout(15 * 60 * 1000)]);
-        path = await downloadRelease(fetch, plan, dir, signal, percent => {
+        path = await downloadRelease(fetchUpdate, plan, dir, signal, percent => {
           if (!event.sender.isDestroyed() && !signal.aborted) event.sender.send('kadr:update-progress', percent);
         });
         return {ready:true};

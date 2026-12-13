@@ -1,3 +1,4 @@
+import { profileImporter } from './profile-import.js';
 import { audioRates, defaultBackground, defaultOutput, formats, frameRates, MAX_FPS, MAX_OUTPUTS, MAX_TRACKS, MAX_VIDEO_RATE,
   MIN_VIDEO_RATE, readRecording, resolutions, sampleRates, validFps } from './recording-config.js';
 import { engineConfig, recordingApi } from './recording.js';
@@ -324,6 +325,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
       return [
         node('h3', '', 'Интерфейс'),
         node('h4', '', 'Тема оформления'), theme,
+        ...(window.kadrDesktop?.importProfiles ? [profileImporter(video, output, streaming, {node,button,note,choose,check})] : []),
         node('h4', '', 'Запуск одной кнопкой'),
         check('Сразу записывать в сохранённую папку', quick.record, value => { quick.record = value; }),
         check('Сразу выходить в эфир без подтверждения', quick.live, value => { quick.live = value; }),

@@ -34,6 +34,7 @@ export const formats = {
 
 export const audioRates = [96, 128, 160, 192, 256, 320];
 export const sampleRates = [44100, 48000];
+export const replayDurations = [10, 15, 20, 30, 45, 60, 90];
 export const frameRates = [24, 25, 30, 50, 60];
 export const resolutions = ['640x360', '854x480', '960x540', '1024x576', '1280x720', '1600x900', '1920x1080',
   '2048x1152', '2560x1440', '2880x1620', '3200x1800', '3840x2160'];
@@ -125,7 +126,7 @@ export function readRecording(raw) {
     channels: raw?.channels === 1 ? 1 : 2,
     defaultAudio: readDefaultAudio(raw?.defaultAudio),
     showLoad: raw?.showLoad !== false,
-    replaySeconds: [10, 15, 30, 45, 60, 90].includes(raw?.replaySeconds) ? raw.replaySeconds : 30,
+    replaySeconds: replayDurations.includes(raw?.replaySeconds) ? raw.replaySeconds : 30,
     theme: raw?.theme === 'light' ? 'light' : 'dark',
     outputs: Array.isArray(raw?.outputs) ? readOutputs(raw.outputs) : [defaultOutput()],
     presets: readPresets(raw?.presets),
