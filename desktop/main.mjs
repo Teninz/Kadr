@@ -12,6 +12,7 @@ import { installProgramOutputs } from './program-outputs.mjs';
 import { installRemoteControl } from './remote-control.mjs';
 import { installChatDock } from './chat-dock.mjs';
 import { installApplicationAudio } from './application-audio.mjs';
+import { initializeUpdates } from './updates.mjs';
 import { installObsSources } from './obs-sources.mjs';
 
 const appId = 'ru.kadr.studio';
@@ -27,6 +28,7 @@ const desktopKey = randomBytes(32).toString('hex');
 const resources = app.isPackaged ? process.resourcesPath : file('../build-resources');
 let mainWindow;
 let service;
+let updates;
 let quitting = false;
 let closeNotice = false;
 
@@ -138,7 +140,7 @@ async function openProject() {
     return selection.canceled ? null : selection.filePaths[0];
   });
   mainWindow = new BrowserWindow({
-    title: `Кадр ${app.getVersion()}`,
+    title: `Кадр ${updates.version}`,
     width: 1280, height: 900, minWidth: 620, minHeight: 640,
     icon: file('../Kadr.ico'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181e' : '#edecf1',
@@ -154,6 +156,7 @@ async function openProject() {
   contents.on('will-navigate', event => event.preventDefault());
   contents.on('will-attach-webview', event => event.preventDefault());
   contents.on('will-prevent-unload', async () => {
+    updates.blocked();
     if (closeNotice) return;
     closeNotice = true;
     try {
@@ -177,7 +180,9 @@ async function openProject() {
 }
 
 async function startService() {
-  service = await createLocalServer(origin, app.getVersion(), {
+  updates = await initializeUpdates(root, resources, event => isMainFrame(event.sender, event.senderFrame), () => mainWindow);
+  service = await createLocalServer(origin, updates.version, {
+    uiFiles: updates.files,
     desktopKey, ffmpegPath: join(resources, 'ffmpeg', 'ffmpeg.exe'), audioBinary: join(resources, 'WindowsAudio.exe'),
     streamVault: createStreamKeyVault(root), recoveryRoot: join(root, 'Unfinished'), historyPath: join(root, 'recordings.json'),
   });
@@ -206,8 +211,8 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
     service.server.close();
     service.server.closeAllConnections();
-    const deadline = setTimeout(() => app.exit(0), 7500);
-    service.closeAudio().catch(console.error).finally(() => {
+    const deadline = setTimeout(() => app.exit(0), 15000);
+    service.closeAudio().catch(console.error).then(() => updates?.finish()).finally(() => {
       clearTimeout(deadline);
       app.exit(0);
     });

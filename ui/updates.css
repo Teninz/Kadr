@@ -1,0 +1,14 @@
+#dialog:has(.update-panel) { width: min(510px, 94vw); }
+#dialog .dialog-actions button[hidden] { display: none; }
+.update-panel { display: grid; gap: 14px; padding: 4px 2px; }
+.update-panel .update-title { font-size: 17px; line-height: 1.3; }
+.update-panel p { margin: 0; line-height: 1.55; }
+.update-build, .update-progress, .update-options { display: flex; align-items: center; gap: 12px; }
+.update-build { padding: 12px; background: var(--recess); border-left: 3px solid var(--highlight); font-variant-numeric: tabular-nums; }
+.update-build b { color: var(--highlight); margin-right: auto; }
+.update-build span { color: var(--muted); }
+.update-progress progress { flex: 1; accent-color: var(--highlight); height: 10px; }
+.update-progress output { width: 44px; text-align: right; }
+.update-options { padding-top: 8px; border-top: 1px solid var(--line); justify-content: space-between; flex-wrap: wrap; }
+.update-options .update-link { background: transparent; border: 0; color: var(--highlight); padding-inline: 0; }
+.update-options .update-link:hover { text-decoration: underline; }

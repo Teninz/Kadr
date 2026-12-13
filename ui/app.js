@@ -10,6 +10,7 @@ import { audioSyncNotice, readStreaming, streamEncoders, streamEndpoint, streamP
 import { canCarryAudio, openSettings, shortcut } from './settings.js';
 import { devicePicker, readDevices, saveDevices } from './audio-devices.js';
 import { DefaultAudio } from './default-audio.js';
+import { setupUpdates } from './updates.js';
 import { routingEditor, MonitorOutput, streamInputs, canListen, applicationPicker, possibleEcho } from './audio-routing.js';
 import { createMeter, startAudioMeters } from './audio-meters.js';
 import { audioProperties, readAudioFilters, clamp, fromDecibels, toDecibels, transformProperties, visualFilters } from './source-config.js';
@@ -1482,12 +1483,16 @@ async function toggleCamera() {
   message(camera ? 'Виртуальная камера остановлена.' : 'Камера включена. В другой программе выберите OBS Virtual Camera.');
 }
 
+let savingReplays = 0;
 async function saveReplay() {
   if (!replayBuffer.active) throw Error('Сначала включите буфер повтора в меню «Проект».');
   message('Сохраняю повтор…');
-  const { path } = await replayBuffer.active.save(project.recording.directory);
-  message(`Повтор сохранён в ${path}`);
-  return path;
+  savingReplays++;
+  try {
+    const { path } = await replayBuffer.active.save(project.recording.directory);
+    message(`Повтор сохранён в ${path}`);
+    return path;
+  } finally { savingReplays--; }
 }
 
 async function toggleReplay() {
@@ -3845,7 +3850,8 @@ const actions = {
   },
   export: exportCollection, import: () => $('import').click(), archive: exportArchive,
   'undo-import': async () => importCollection(await asset('get', ['collection-before-import']), true),
-  about: () => openDialog(document.title, [element('p', '', 'Рабочая среда для создания сцен, захвата и локальной записи.')], () => {}),
+  updates: () => checkUpdates?.(),
+  about: () => openDialog(document.title, [element('p', '', 'Студия записи и трансляций для Windows.')], () => {}),
 };
 
 $('more-preview-tools').addEventListener('click', event => {
@@ -3953,7 +3959,7 @@ const menus = {
     ['Блокировка панелей', 'lock-docks'], ['Сбросить расположение панелей', 'reset-docks']],
   collection: [['Сохранить архив с медиа…', 'archive'], ['Экспортировать коллекцию в JSON', 'export'],
     ['Импортировать коллекцию…', 'import'], ['До последнего импорта…', 'undo-import']],
-  help: [['О программе', 'about']],
+  help: [...(window.kadrDesktop?.updates ? [['Проверить обновления…', 'updates']] : []), ['О программе', 'about']],
 };
 
 const viewState = {
@@ -4273,7 +4279,7 @@ document.addEventListener('keydown', event => {
   Promise.resolve().then(action.run).catch(error => message(error.message, true));
 });
 addEventListener('beforeunload', event => {
-  if (recorder.phase === 'idle' && streamer.phase === 'idle' && !recovering && !archiving) return;
+  if (recorder.phase === 'idle' && streamer.phase === 'idle' && !preparingOutput.size && !savingReplays && !recovering && !archiving) return;
   event.preventDefault();
   event.returnValue = true;
 });
@@ -4306,3 +4312,8 @@ if (!audioDevices) setupAudio();
 else void recoveryDialog(true).catch(error => message('Проверка незавершённых записей · ' + error.message, true));
 void streamChat.sync();
 window.addEventListener('kadr:stream-link-changed', () => void streamChat.sync({ refresh: true }));
+const checkUpdates = setupUpdates({
+  openDialog, closeDialog, beforeRestart: () => localStorage.setItem(storageKey, JSON.stringify(project)),
+  busy: () => recorder.phase !== 'idle' || streamer.phase !== 'idle' || preparingOutput.size ||
+    recovering || archiving || savingReplays || replayBuffer.active || outputs.camera || outputs.projector || drag,
+});

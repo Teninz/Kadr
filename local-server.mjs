@@ -12,13 +12,14 @@ const csp = "default-src 'self'; img-src 'self' blob: data: https://static-cdn.j
 export async function createLocalServer(origin, version, options = {}) {
   const { host } = new URL(origin);
   const ui = new URL('./ui/', import.meta.url);
-  const files = (await readdir(ui)).filter(name => /\.(js|css)$/.test(name));
+  const contents = file => options.uiFiles ? options.uiFiles.get(file) : readFile(new URL(file, ui));
+  const files = (options.uiFiles ? [...options.uiFiles.keys()] : await readdir(ui)).filter(name => /\.(js|css)$/.test(name));
   files.push('assets/kadr.png');
   const assets = new Map(await Promise.all(files.map(async file => [`/${file}`, {
-    content: await readFile(new URL(file, ui)),
+    content: await contents(file),
     type: contentTypes[file.split('.').at(-1)],
   }])));
-  assets.set('/', { content: await readFile(new URL('index.html', ui)), type: 'text/html; charset=utf-8' });
+  assets.set('/', { content: await contents('index.html'), type: 'text/html; charset=utf-8' });
   const recordingApi = createRecordingApi(origin, options);
   const server = createServer((request, response) => {
     if (request.headers.host !== host ||

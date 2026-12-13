@@ -7,5 +7,6 @@
 *.pem
 *.pfx
 *.key
+*.dpapi
 /dist/
 /coverage/

@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('kadrDesktop', {
+  updates: action => ipcRenderer.invoke('kadr:updates', action),
+  onUpdateProgress: callback => ipcRenderer.on('kadr:update-progress', (_, progress) => callback(progress)),
   audioApps: () => ipcRenderer.invoke('kadr:audio-apps'),
   applicationAudio: (key, receive) => {
     const id = crypto.randomUUID();
