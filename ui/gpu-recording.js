@@ -87,6 +87,9 @@ export class GpuRecorder extends EventTarget {
   dropped=0;
   #encoder;
   #session;
+  #leader;
+  #splitting;
+  get shared() { return Boolean(this.#leader); }
   #base;
   #end=-1;
   #submitted=0;
@@ -111,6 +114,7 @@ export class GpuRecorder extends EventTarget {
   constructor(settings,mode) {
     super();
     this.settings=settings;
+    this.settingsMode=mode;
     this.config=gpuConfig(settings,mode);
   }
 
@@ -127,7 +131,7 @@ export class GpuRecorder extends EventTarget {
       throw Error(kText('GPU H.264 недоступен для этого режима. Выберите другой кодировщик или уменьшите FPS.'));
     // At a stage boundary the last packets of the old file can arrive
     // after the next keyframe was submitted. Route by timestamp range.
-    const match=pool.findIndex(rec=>rec.#session && !rec.#error &&
+    const match=pool.findIndex(rec=>rec.#session && !rec.#error && !rec.#leader && !rec.#splitting &&
       rec.#encoder.state==='configured' && JSON.stringify(rec.config)===JSON.stringify(this.config));
     if(match>=0) {
       const previous=pool.splice(match,1)[0];
@@ -138,19 +142,7 @@ export class GpuRecorder extends EventTarget {
       this.#priming=false;
       return;
     }
-    const session=this.#session={owners:new Set([this]),last:0};
-    this.#encoder=new VideoEncoder({
-      output:(chunk,meta)=>{
-        for(const rec of session.owners) {
-          if(!rec.#priming && !(chunk.timestamp>=rec.#base && chunk.timestamp<=rec.#end))continue;
-          try {rec.#output(chunk,meta);}
-          catch(error){rec.#fail(error);}
-          break;
-        }
-      },
-      error:error=>{for(const rec of session.owners)rec.#fail(error);},
-    });
-    this.#encoder.configure(this.config);
+    this.#openEncoder();
     const {width,height}=this.config;
     const blank=new OffscreenCanvas(width,height);
     blank.getContext('2d',{alpha:false}).fillRect(0,0,width,height);
@@ -162,13 +154,64 @@ export class GpuRecorder extends EventTarget {
     this.#priming=false;
   }
 
+  #openEncoder() {
+    const session=this.#session={owners:new Set([this]),last:0};
+    this.#encoder=new VideoEncoder({
+      output:(chunk,meta)=>{
+        let payload;
+        // Every matching owner uses the same base. Copy compressed bytes
+        // once even when several independent file writers consume them.
+        const cluster=base=>payload??=avcCluster(chunk,base);
+        for(const rec of session.owners) {
+          if(!rec.#priming && !(chunk.timestamp>=rec.#base && chunk.timestamp<=rec.#end))continue;
+          try {rec.#output(chunk,meta,cluster);}
+          catch(error){rec.#fail(error);}
+          // Parallel files have overlapping ranges. A later stage starts
+          // beyond the previous end and must not receive its delayed packets.
+        }
+      },
+      error:error=>{for(const rec of session.owners)rec.#fail(error);},
+    });
+    this.#encoder.configure(this.config);
+  }
+
+  follow(leader) {
+    this.#leader=leader;
+    this.#session=leader.#session;
+    this.#session.owners.add(this);
+    this.#encoder=leader.#encoder;
+    this.config=leader.config;
+    this.#description=leader.#description;
+    this.#priming=false;
+  }
+
+  reserve() {
+    if (!this.#session || this.#leader || this.#splitting || this.#error) return;
+    const spare=new GpuRecorder(this.settings,this.settingsMode);
+    spare.follow(this);
+    spare.#leader=null;
+    return spare;
+  }
+
+  async #split() {
+    try {
+      // Freeze the old timestamp range before waiting. A frame delivered
+      // after the edit must never enter the edited file from the old feed.
+      if (this.frames<this.#submitted) await timed(this.#encoder.flush());
+      if (this.#stopping || this.#error) return;
+      this.close();
+      this.#openEncoder();
+      this.#key=-Infinity;
+    } catch (error) { this.#fail(error); }
+  }
+
   #fail(error) {
     if(this.#error)return;
     this.#error=error;
     if(!this.#priming)this.dispatchEvent(Object.assign(new Event('error'),{error}));
   }
 
-  #output(chunk,meta) {
+  #output(chunk,meta,cluster) {
     const desc=meta?.decoderConfig?.description;
     if(desc) {
       const next=new Uint8Array(desc);
@@ -183,7 +226,7 @@ export class GpuRecorder extends EventTarget {
     }
     if(chunk.timestamp<=this.#lastTimestamp)throw Error(kText('Нарушена последовательность кадров GPU.'));
     this.#lastTimestamp=chunk.timestamp;
-    const data=avcCluster(chunk,this.#base);
+    const data=cluster(this.#base);
     this.#parts.push(data);
     this.#bytes+=data.length;
     this.frames++;
@@ -214,8 +257,41 @@ export class GpuRecorder extends EventTarget {
     this.#key=-Infinity;
     this.state='recording';
   }
-  capture(plan,now) {
-    if(this.state!=='recording' || this.#error)return;
+  capture(plan,now,videoKey) {
+    if(this.state!=='recording' || this.#error || this.#splitting)return;
+    const leader=this.#leader;
+    const changed=this.videoKey!=null && this.videoKey!==videoKey;
+    this.videoKey=videoKey;
+    if (!leader && changed) {
+      // When the first canvas changes, keep the old encoder with the
+      // remaining canvases. Only the edited view needs a new keyframe.
+      const peers=[...this.#session.owners].filter(owner=>owner.#leader===this);
+      if (peers.length) {
+        const [next,...rest]=peers;
+        next.#leader=null;
+        for (const other of rest)other.#leader=next;
+        this.#splitting=this.#split().finally(()=>{this.#splitting=null;});
+        return;
+      }
+    }
+    if (leader) {
+      if (videoKey==null || videoKey!==leader.videoKey) {
+        this.#leader=null;
+        this.#splitting=this.#split().finally(()=>{this.#splitting=null;});
+        return;
+      }
+      this.#base=leader.#base;
+      this.#end=leader.#end;
+      this.#last=leader.#last;
+      this.#key=leader.#key;
+      this.#lateTicks=leader.#lateTicks;
+      this.#previous=leader.#previous;
+      this.#submitted=leader.#submitted;
+      this.renderer=leader.renderer;
+      this.dropped=leader.dropped;
+      this.repeated=leader.repeated;
+      return;
+    }
     const {fps}=this.settings;
     const position=(this.#elapsed+now-this.#since)*fps/1000;
     // Keep an established cadence across timer jitter. Snap back to the
@@ -261,6 +337,7 @@ export class GpuRecorder extends EventTarget {
     this.#stopping=true;
     this.state='inactive';
     try {
+      if(this.#splitting)await this.#splitting;
       const shared=this.#session?.owners.size>1;
       if(shared && this.frames<this.#submitted && !this.#error) {
         // A shared flush can stall the next file. Allow the encoder to
@@ -291,11 +368,20 @@ export class GpuRecorder extends EventTarget {
 }
 
 // Keep all sessions open together during preflight, including mixed profiles.
-export async function prepareGpuGroup(settings,outputs,pool=[]) {
+export async function prepareGpuGroup(settings,outputs,pool=[],keys=[]) {
   const group=outputs.map(o=>o.encoder===gpuId ? new GpuRecorder(settings,o.rateControl) : null);
   try {
     // Let the active stream submit frames between driver initializations.
-    for (const recorder of group) if (recorder) await recorder.prepare(pool);
+    const leaders=new Map();
+    for (const [i,recorder] of group.entries()) {
+      if (!recorder)continue;
+      const key=keys[i]==null ? null : JSON.stringify([outputs[i].rateControl,keys[i]]);
+      if (key && leaders.has(key))recorder.follow(leaders.get(key));
+      else {
+        await recorder.prepare(pool);
+        if (key)leaders.set(key,recorder);
+      }
+    }
   } catch (error) {
     group.forEach(rec=>rec?.close());
     throw Error(kText('Проверка GPU H.264. ')+error.message+kText(' Проверьте число одновременных записей.'));

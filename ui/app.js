@@ -3,7 +3,7 @@ import { readObsStack } from './source-config.js';
 import { filterEditor, pluginManager } from './obs-plugins.js';
 import { setupQtWorkspace } from './qt-workspace.js';
 import { pruneVideoFilters } from './obs-filter-runtime.js';
-import { batch, layeredSurface, programSurface, renderBatch } from './render-batch.js';
+import { batch, canvasVideoKey, layeredSurface, programSurface, renderBatch } from './render-batch.js';
 import { previewBudget } from './render-policy.js';
 import { D3DCompositor } from './d3d-compositor.js';
 import { pruneKeys } from './video-key.js';
@@ -1805,6 +1805,7 @@ function invalidatePreview() {
 let previewLimit=60;
 function previewRate(now) {
   const active=recorder.phase==='recording';
+  if ((active || streamer.fps) && project.recording.priority==='game') return 15;
   return Math.min(active && renderRate>=120 ? 30 : 60,
     (active || streamer.fps) && now<reducedPreviewUntil ? previewLimit : 60);
 }
@@ -1824,8 +1825,15 @@ function renderFrame(forcePreview, capture) {
     collectLayers();
   }
   const transitioning = needsProgram && drawProgram();
-  // Submit the time-sensitive live packet before preview and file encoders.
-  if (streamDue) streamer.frame(now,liveFrame);
+  // Give the selected output the first submission slot. Both outputs use
+  // the same clean composition and precede the editor-only drawing pass.
+  const filesFirst=project.recording.priority==='record';
+  if (streamDue && !filesFirst) streamer.frame(now,liveFrame);
+  if (capture) {
+    renderedProgram = needsProgram && !transitioning ? program() : null;
+    try { recorder.frame(); } finally { renderedProgram = null; }
+  }
+  if (streamDue && filesFirst) streamer.frame(now,liveFrame);
   if (previewDue) {
     // Keep the cadence across timer jitter without accumulating overdue frames.
     lastPreviewFrame = forcePreview || now-lastPreviewFrame>2*previewInterval
@@ -1844,12 +1852,6 @@ function renderFrame(forcePreview, capture) {
         paintCanvasDrawings(previewContext, [draft], mainCanvas(draft).recordDrawings);
       }
     }
-  }
-  if (capture) {
-    // Reuse only the clean base from this exact tick. Annotations belong
-    // to individual outputs and must never leak from the editor preview.
-    renderedProgram = needsProgram && !transitioning ? program() : null;
-    try { recorder.frame(); } finally { renderedProgram = null; }
   }
   counters.tick(now,previewDue,scenePasses !== before);
 }
@@ -1876,7 +1878,7 @@ function scheduleFrames() {
   const canvases = stageCanvases(selected());
   const captureRate = captureFps(project.settings, canvases.length,canvases,project.recording);
   const fps = Math.max(captureRate, streamer.fps);
-  fpsHint = captureRate < project.settings.fps
+  fpsHint = project.recording.priority==='game' ? kText('Игра · запись до 30 FPS') : captureRate < project.settings.fps
     ? kFmt`Цель ${project.settings.fps} FPS. Лимит захвата для этого разрешения и числа файлов — ${captureRate} FPS.`
     : kText('Во время записи: частота отрисовки холста и целевая частота.');
   renderRate = fps;
@@ -3049,6 +3051,7 @@ function updateSettingsAccess() {
 }
 
 function updateStreamControls() {
+  if (['idle','stopping','retrying'].includes(streamer.phase)) recorder.releaseWarm();
   updateStudio();
   if (streamer.phase === 'idle' && !preparingOutput.has('live')) releaseDevices('live');
   updateSettingsAccess();
@@ -3204,7 +3207,12 @@ async function stream(direct = false) {
           scene.drawings?.some(layer=>layer.visible && layer.strokes.length) ||
           programContent.width!==profile.width || programContent.height!==profile.height) return;
       return fullFrameInput(scene.sources,media.resources,profile.width,profile.height);
-    });
+      }, () => {
+        if (!project.recording.prewarm || recorder.phase!=='idle') return;
+        const scene=selected(), stage=currentStage(scene);
+        if (stageCanvases(scene,stage).some(item=>encodingFor(item,project.recording).encoder==='gpu_h264'))
+          return recorder.prime(prepareStageRecording(scene,stage));
+      });
   }
 }
 
@@ -3368,7 +3376,8 @@ function recordingPlans(scene, stage) {
       if (reusable) paintedRevision = editRevision;
     }
     const renderGpu = () => render(true);
-    return { ...details, canvas, render, compositor, videoSources, inputFrame() {
+    return { ...details, canvas, render, compositor, videoSources,
+      videoKey:()=>canvasVideoKey(item,studio), inputFrame() {
       if (studio || recordingTransition || programTransition || drag || item.recordDrawings) return;
       return fullFrameInput(videoSources(),media.resources,canvas.width,canvas.height);
     }, gpuFrame(timing) {
@@ -3736,7 +3745,10 @@ function showRates() {
       return [source.name,resource.texture?'D3D11':'JPEG',rate.toFixed(1)+' FPS'].join(' · ');
     });
   const live=streamer.job?.gpu;
+  const encoders=recorder.encoders();
   const title = [fpsHint,
+    recorder.readyEncoders>0 && kText('Подготовлено кодировщиков')+' · '+recorder.readyEncoders,
+    encoders.some(item=>item.shared) && kText('Кодировщиков на запись')+' · '+encoders.filter(item=>!item.shared).length+' / '+encoders.length,
     kFmt`Обновлений предпросмотра в секунду · ${rates.preview}`,
     kFmt`Кадров с новой отрисовкой в секунду · ${rates.composition}`,
     recorder.phase==='recording' && recorder.loopFps !== null &&
@@ -3744,7 +3756,7 @@ function showRates() {
     ...recorder.inputRates().map(({name,fps})=>kText('Источник')+' · '+name+' · '+fps.toFixed(1)+' FPS'),
     ...games,
     live && kText('Эфир')+' · GPU H.264 · '+live.renderer+kText(' · кадров ')+live.frames+kText(' · пропущено ')+live.dropped,
-    ...recorder.encoders().filter(item=>item.rate!=null).map(item=>item.name+' · '+item.rate.toFixed(1)+' FPS'+
+    ...encoders.filter(item=>item.rate!=null).map(item=>item.name+' · '+item.rate.toFixed(1)+' FPS'+
       kText(' · пропущено ')+item.dropped+kText(' · повторено кадров ')+item.repeated),
     kText('Статичный кадр можно записывать без повторной отрисовки.'),
   ].filter(Boolean).join('\n');
@@ -3762,6 +3774,7 @@ function showLoad() {
   const encoderLabel = labels.length > 1 ? kText('Кодировщики · ') + encoders.length : labels[0] ?? '';
   if (badge.textContent !== encoderLabel) badge.textContent = encoderLabel;
   const encoderTitle = encoders.map(item => item.name + ' · ' + item.label +
+    (item.shared ? ' · '+kText('Общий видеопоток') : '') +
     (item.renderer ? ' · ' + item.renderer : '') +
     (item.frames!=null ? kText(' · кадров ') + item.frames + kText(' · пропущено ') + item.dropped : '') +
     (item.repeated ? kText(' · повторено кадров ') + item.repeated : '')).join('\n');
@@ -3777,13 +3790,13 @@ function showLoad() {
   if ($('toggle-load').title !== loadTitle) $('toggle-load').title = loadTitle;
   const limits = [['CPU', loadSample?.cpu], ['GPU', loadSample?.gpu], [kText('кодировщика GPU'), loadSample?.videoEncoder]];
   const high = limits.filter(([, value]) => value >= 85).map(([label, value]) => `${label} ${value}%`);
-  const slow = recorder.phase === 'recording' && recorder.actualFps !== null && recorder.actualFps < project.settings.fps * 0.84;
-  const limit = renderRate < project.settings.fps;
+  const slow = recorder.phase === 'recording' && recorder.actualFps !== null && recorder.actualFps < recorder.targetFps * 0.84;
+  const limit = recorder.phase==='recording' && recorder.targetFps < project.settings.fps;
   const preview=previewRate(performance.now());
   const reduced = preview<60 && performance.now()<reducedPreviewUntil;
   const details = diskWarning ? diskWarning : high.length ? kFmt`Высокая нагрузка: ${high.join(', ')}`
-    : limit ? kFmt`Лимит захвата ${renderRate} из ${project.settings.fps} FPS`
-      : slow ? kFmt`Запись · ${recorder.actualFps.toFixed(0)} из ${project.settings.fps} FPS`
+    : limit ? kFmt`Лимит захвата ${recorder.targetFps} из ${project.settings.fps} FPS`
+      : slow ? kFmt`Запись · ${recorder.actualFps.toFixed(0)} из ${recorder.targetFps} FPS`
         : reduced ? kFmt`Предпросмотр временно до ${preview} FPS` : captureRisk ? kText('Высокая нагрузка при выбранных настройках') : '';
   const hideWarning = (recorder.phase === 'idle' && streamer.phase === 'idle') || !details;
   if ($('load-warning').hidden !== hideWarning) $('load-warning').hidden = hideWarning;

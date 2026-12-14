@@ -4,6 +4,7 @@ import { audioRates, defaultBackground, defaultOutput, formats, frameRates, MAX_
   MIN_VIDEO_RATE, readRecording, resolutions, sampleRates, validFps } from './recording-config.js';
 import { engineConfig, recordingApi } from './recording.js';
 import { gpuId,prepareGpuGroup } from './gpu-recording.js';
+import { canvasVideoKey } from './render-batch.js';
 import { encoderNames, encodingFor, formatError, hardware, modesFor, qualityLimit, rateModes } from './record-encoders.js';
 import { devicePicker } from './audio-devices.js';
 import { bitratePlan, bitrateProfiles } from './bitrate.js';
@@ -245,11 +246,11 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
       result.textContent = kText('Проверяю одновременный запуск…');
       scan.disabled = test.disabled = true;
       try {
-        const probes=await prepareGpuGroup(data,outputs);
+        const probes=await prepareGpuGroup(data,outputs,[],enabled.map(item=>canvasVideoKey(item,false)));
         let tested;
         try {
           ({tested}=await recordingApi('recording/test',{json:data}));
-          tested.push(...outputs.filter(out=>out.encoder===gpuId).map(()=>encoderNames[gpuId]));
+          tested.push(...probes.filter(probe=>probe && !probe.shared).map(()=>encoderNames[gpuId]));
         } finally {probes.forEach(probe=>probe?.close());}
         if (!result.textContent) return;
         result.dataset.result = 'success';
@@ -258,7 +259,8 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
           return count>1 ? count+' × '+label : label;
         });
         result.textContent = tested.length ? kText('Запустились одновременно · ') + summary.join(', ') + '. ' +
-          (tested.length < enabled.length ? kText('Холсты Chromium в тест не входят. ') : '') +
+          (probes.some(probe=>probe?.shared) ? kText('Общий видеопоток')+'. ' : '') +
+          (outputs.some(out=>out.encoder==='auto') ? kText('Холсты Chromium в тест не входят. ') : '') +
           kText('Устойчивый FPS зависит от сцены.') : kText('Для проверки выберите аппаратный кодировщик или x264. Холсты Chromium в тест не входят.');
       } catch (e) { result.dataset.result = 'error'; result.textContent = e.message; }
       finally { scan.disabled = test.disabled = false; }
@@ -363,6 +365,12 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
         check(kText('Сразу выходить в эфир без подтверждения'), quick.live, value => { quick.live = value; }),
         note(kText('Только для кнопок «Начать запись» и «Начать трансляцию». Горячие клавиши и удалённые команды сохраняют подтверждение.')),
         node('h4', '', kText('Производительность')),
+        field(kText('Приоритет'),choose([
+          ['stream',kText('Эфир')],['record',kText('Запись')],['game',kText('Игра · запись до 30 FPS')],
+        ],output.priority,value=>{output.priority=value;})),
+        note(kText('Приоритетный выход получает кадр первым. В режиме игры запись ограничена 30 FPS, предпросмотр при захвате — 15 FPS. Частота эфира сохраняется.')),
+        check(kText('Подготовить кодировщики записи перед эфиром'),output.prewarm,value=>{output.prewarm=value;}),
+        note(kText('Для прямого эфира GPU H.264. Уменьшает паузы при старте записи текущего этапа, но резервирует ресурсы видеокарты.')),
         ...(window.kadrDesktop ? [
           check(kText('Direct3D 11 через ANGLE для записи (экспериментально)'),output.d3d11,value=>{output.d3d11=value;}),
           note(kText('Для «GPU · H.264 с холста». Видео и цветные слои собираются на видеокарте. При несовместимости используется обычный холст. Режим каждого файла виден при наведении на кодировщик.')),

@@ -1,5 +1,13 @@
 // Russian source text → English, Japanese, Simplified Chinese, Spanish.
 export const translations = {
+  "Приоритет": ["Priority","優先対象","优先级","Prioridad"],
+  "Игра · запись до 30 FPS": ["Game · record up to 30 FPS","ゲーム · 録画は最大30 FPS","游戏 · 录制最高 30 FPS","Juego · grabar hasta 30 FPS"],
+  "Приоритетный выход получает кадр первым. В режиме игры запись ограничена 30 FPS, предпросмотр при захвате — 15 FPS. Частота эфира сохраняется.": ["The selected output receives frames first. Game mode caps recording at 30 FPS and preview during capture at 15 FPS. The stream target stays unchanged.","選択した出力に先にフレームを送ります。ゲーム優先では録画は最大30 FPS、キャプチャ中のプレビューは最大15 FPSです。配信の設定は変わりません。","优先向选定的输出发送画面。游戏模式下录制最高 30 FPS，采集期间预览最高 15 FPS。直播目标帧率不变。","La salida prioritaria recibe los fotogramas primero. En modo Juego, la grabación se limita a 30 FPS y la vista previa durante la captura a 15 FPS. Se mantiene la frecuencia de emisión."],
+  "Подготовить кодировщики записи перед эфиром": ["Prepare recording encoders before streaming","配信前に録画用エンコーダーを準備","直播前准备录制编码器","Preparar los codificadores de grabación antes de emitir"],
+  "Для прямого эфира GPU H.264. Уменьшает паузы при старте записи текущего этапа, но резервирует ресурсы видеокарты.": ["For GPU H.264 streaming. Reserves GPU resources to reduce interruptions when recording the current stage.","GPU H.264 配信用です。GPU リソースを確保し、現在のステージの録画開始時に発生する中断を抑えます。","适用于 GPU H.264 直播。预留显卡资源，减少当前阶段开始录制时的卡顿。","Para emisiones GPU H.264. Reserva recursos de la GPU para reducir las pausas al iniciar la grabación de la etapa actual."],
+  "Общий видеопоток": ["Shared video","共有映像","共享视频流","Vídeo compartido"],
+  "Подготовлено кодировщиков": ["Encoders ready","準備済みのエンコーダー","已就绪的编码器","Codificadores listos"],
+  "Кодировщиков на запись": ["Encoders / files","エンコーダー数 / ファイル数","编码器数 / 文件数","Codificadores / archivos"],
   "Предпросмотр временно до {0} FPS": ["Preview temporarily limited to {0} FPS","プレビューを一時的に {0} FPS に制限","预览暂时限制为 {0} FPS","Vista previa limitada temporalmente a {0} FPS"],
   "· просмотр {0}": ["· Preview {0}","· プレビュー {0}","· 预览 {0}","· Vista previa {0}"],
   "Сначала использовать GPU H.264 без промежуточного VP8": ["Prefer GPU H.264 without intermediate VP8","中間 VP8 なしの GPU H.264 を優先","优先使用 GPU H.264，跳过 VP8","Priorizar GPU H.264 sin VP8 intermedio"],

@@ -2,6 +2,15 @@
 // change on the next timer callback even if its DOM node is still the same.
 export let batch = null;
 
+// Video settings (size, frame rate and bitrate) are segment-wide. The
+// encoder pool separately checks rate control. Audio and container differ
+// per file. Keep this key live so edits can split a shared stream safely.
+export function canvasVideoKey(item,studio) {
+  if (studio || item.recordDrawings || !item.sceneId) return null;
+  return JSON.stringify([item.sceneId,item.background,item.kind,
+    item.kind==='layers' ? [item.sourceIds,item.layout,item.fill] : null]);
+}
+
 // resolveOutput only overrides geometry, visibility and editing metadata.
 // Filters, assets and live resources belong to the same scene source ID.
 function sameLayer(a,b) {

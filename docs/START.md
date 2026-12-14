@@ -1,6 +1,6 @@
 # KADR · Windows 10 / 11 x64
 
-[Download KADR 0.37.0](https://github.com/Teninz/Kadr/releases/download/v0.37.0/Kadr-Setup-0.37.0-x64.exe) · [SHA-256](https://github.com/Teninz/Kadr/releases/tag/v0.37.0) · [Русский](../README.md) · [English](#en) · [日本語](#ja) · [简体中文](#zh-cn) · [Español](#es)
+[Download KADR 0.38.0](https://github.com/Teninz/Kadr/releases/download/v0.38.0/Kadr-Setup-0.38.0-x64.exe) · [SHA-256](https://github.com/Teninz/Kadr/releases/tag/v0.38.0) · [Русский](../README.md) · [English](#en) · [日本語](#ja) · [简体中文](#zh-cn) · [Español](#es)
 
 <a id="en"></a>
 ## English

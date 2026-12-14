@@ -20,14 +20,14 @@ export class Streamer {
     this.onChange();
   }
 
-  async start(settings, media, sources, render, attempt = 0, archiveSources, inputFrame) {
+  async start(settings, media, sources, render, attempt = 0, archiveSources, inputFrame, prime) {
     if (this.phase !== (attempt ? 'retrying' : 'idle')) return;
     this.retry = null;
     this.attempt = attempt;
     this.setPhase('connecting');
     const profile = settings.profile;
     const job = { render, nextFrame: 0, delay: profile.delay ?? 0, attempt, profile,
-      restart: n => this.start(settings, media, sources, render, n, archiveSources,inputFrame) };
+      restart: n => this.start(settings, media, sources, render, n, archiveSources,inputFrame,prime) };
     try {
       await media.audio();
       if (this.phase === 'stopping') return this.setPhase('idle');
@@ -49,6 +49,12 @@ export class Streamer {
       if (!job.gpu) {
         if (!MediaRecorder.isTypeSupported(mimeType)) throw Error(kText('Захват видео и звука для эфира недоступен в этой сборке.'));
         job.video = canvas.captureStream(0).getVideoTracks()[0];
+      }
+      // Reserve the live encoder first. Optional recording preparation
+      // must not prevent a broadcast or consume the fallback's GPU slots.
+      if (job.gpu && prime && this.phase!=='stopping') {
+        try { await prime(); }
+        catch (error) { console.warn('Recording preflight skipped:',error.message); }
       }
       if (this.phase==='stopping') throw Error(kText('Запуск отменён.'));
       job.mix = media.recordingMix(sources);

@@ -67,6 +67,24 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
   const blocks = [];
   let fallback=false;
   const notify=line=>{ if (!exited && !terminate) child.stdin.write(line+'\n'); };
+  // Keep the frame currently being imported and at most one newer frame.
+  // Superseded handles have not been imported, so we can release them now.
+  let sending=false, latest;
+  async function enqueue(message) {
+    if (sending) {
+      if (latest) notify('released:'+latest.token);
+      latest=message;
+      return;
+    }
+    sending=true;
+    try {
+      while (message && !exited && !terminate && !fallback) {
+        await deliver(message);
+        message=latest;
+        latest=undefined;
+      }
+    } finally {sending=false;}
+  }
   async function deliver(message) {
     if (fallback || exited || terminate) return;
     let imported;
@@ -134,7 +152,7 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
           try {
             const message = JSON.parse(frame.toString('utf8'));
             if (textureId && message.kind==='texture') {
-              void deliver(message);
+              void enqueue(message);
               clearTimeout(timer);
               resolve();
               continue;

@@ -203,7 +203,7 @@ class CaptureOutput {
   }
 
   frame(now) {
-    if (this.gpu) this.gpu.capture(this.plan,now);
+    if (this.gpu) this.gpu.capture(this.plan,now,this.plan.videoKey?.());
     else this.plan.render?.();
     if (this.direct) this.video.requestFrame();
     for (const mix of this.mixers) mix.update();
@@ -241,6 +241,9 @@ export class Recorder {
   #complete;
   #frameSince = 0;
   #frames = 0;
+  #warm = [];
+  #retain = false;
+  #generation = 0;
   actualFps = null;
   loopFps = null;
 
@@ -253,6 +256,29 @@ export class Recorder {
     this.onChange = onChange;
   }
 
+  get readyEncoders() { return this.#warm.length; }
+  releaseWarm() {
+    this.#generation++;
+    this.#retain=false;
+    for (const gpu of this.#warm) gpu.close();
+    this.#warm=[];
+  }
+
+  // Only test black frames. No run, filesystem, media devices or timers
+  // are opened until the user actually starts recording.
+  async prime({settings,plans}) {
+    if (this.phase!=='idle') return;
+    this.releaseWarm();
+    this.#retain=true;
+    const generation=this.#generation;
+    const data={...settings,width:plans[0].canvas.width,height:plans[0].canvas.height};
+    const group=await prepareGpuGroup(data,plans.map(p=>p.encoding),[],plans.map(p=>p.videoKey?.()));
+    for (const gpu of group) if (gpu) {
+      if (gpu.shared || generation!==this.#generation || this.phase!=='idle') gpu.close();
+      else this.#warm.push(gpu);
+    }
+  }
+
   get gpuEpoch() {
     const segment = this.#current;
     return this.phase === 'recording' && segment?.since != null && segment.outputs.every(output => output.gpu)
@@ -261,7 +287,7 @@ export class Recorder {
 
   encoders() {
     return (this.#current?.outputs ?? []).map(({plan,streams:[video],gpu,rate}) => {
-      if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),renderer:gpu.renderer,frames:gpu.frames,dropped:gpu.dropped,repeated:gpu.repeated,rate};
+      if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),renderer:gpu.renderer,shared:gpu.shared,frames:gpu.frames,dropped:gpu.dropped,repeated:gpu.repeated,rate};
       const label = video.codec === 'raw' ? encodingLabel(plan.encoding) +
         (video.encoded ? '' : kText(' · запуск…')) : video.codec === 'h264' ? 'Chromium · H.264' : 'Chromium · VP8 → x264';
       return {name:plan.name,label,repeated:video.repeated || 0};
@@ -312,8 +338,13 @@ export class Recorder {
       width: plans[0].canvas.width, height: plans[0].canvas.height,
       outputs: plans.map(plan => ({ name: plan.name, format: plan.format, ...plan.encoding, trackNames: plan.tracks.map(track => track.name) })),
     };
-    const gpu = await prepareGpuGroup(data,data.outputs,
-      (this.#current?.outputs ?? []).map(output=>output.gpu).filter(Boolean));
+    const pool=this.#current ? this.#current.outputs.map(output=>output.gpu).filter(Boolean) : [...this.#warm];
+    let gpu;
+    try { gpu=await prepareGpuGroup(data,data.outputs,pool,plans.map(plan=>plan.videoKey?.())); }
+    finally {
+      for (const previous of this.#warm)previous.close();
+      this.#warm=[];
+    }
     let result;
     try { result = await recordingApi(`runs/${this.#run.id}/segments`, { json:data }); }
     catch(error) { gpu.forEach(rec=>rec?.close()); throw error; }
@@ -507,6 +538,10 @@ export class Recorder {
     this.setPhase('saving');
     const segment = this.#current;
     this.#current = undefined;
+    // Keep an idle owner until the broadcast ends. Starting a second
+    // recording should not reinitialize the video driver during a stream.
+    if (this.#retain && !segment.error)
+      this.#warm=segment.outputs.map(output=>output.gpu?.reserve()).filter(Boolean);
     this.#saveSegment(segment, boundary);
     void this.#finish();
   }

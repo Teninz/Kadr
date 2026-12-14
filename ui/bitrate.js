@@ -31,7 +31,9 @@ export function bitratePlan(video, recording, trackCounts, canvases) {
   if (recording.audioRateMode === 'manual' && audioRate !== suggestedAudio) {
     notices.push({ level: 'load', text: audioSyncNotice(audioRate, suggestedAudio) });
   }
-  if (limit < video.fps) {
+  if (recording.priority==='game' && limit===30 && video.fps>30) {
+    notices.push({level:'info',text:kText('Игра · запись до 30 FPS')});
+  } else if (limit < video.fps) {
     notices.push({ level: 'load', text: kFmt`Цель ${video.fps} FPS. При этом разрешении и числе файлов захват ограничен до ${limit} FPS. Рекомендации рассчитаны для ${limit} FPS.` });
   }
   if (video.rateMode === 'manual' && videoRate < recommendations.compact) {

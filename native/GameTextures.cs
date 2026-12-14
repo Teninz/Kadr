@@ -108,18 +108,29 @@ static partial class ObsSourceHost
         public void CaptureFrame(Stream pipe, IntPtr source, IntPtr render, int w, int h) {
             // Publish only completed GPU copies. A slot in use by Chromium
             // stays immutable until allReferencesReleased acknowledges it.
+            Slot newest=null;
+            int outstanding=0;
             foreach(var slot in slots) {
                 if (!slot.pending) continue;
                 int hr=ready(context,slot.fence,IntPtr.Zero,0,1);
                 Marshal.ThrowExceptionForHR(hr);
-                if (hr!=0) continue;
+                if (hr!=0) {outstanding++;continue;}
                 slot.pending=false;
                 if (slot.serial<=lastSent || slot.width!=w || slot.height!=h) {slot.serial=0;continue;}
+                // Multiple fences may signal together after a GPU stall.
+                // Never send an older copy or touch a slot owned by Chromium.
+                if (newest!=null && newest.serial>slot.serial) {slot.serial=0;continue;}
+                if (newest!=null) newest.serial=0;
+                newest=slot;
+            }
+            if (newest!=null) {
+                var slot=newest;
                 lastSent=slot.serial;
                 PublishObject(pipe,new {kind="texture", token=slot.serial, nt=slot.remote.ToInt64(), width=w,height=h});
             }
             Slot free=Array.Find(slots,s=>s.serial==0);
-            if(free==null) {
+            // Bound queued GPU work separately from the downstream pool.
+            if(free==null || outstanding>=3) {
                 if(clock.ElapsedMilliseconds-lastRelease>1800) throw new TimeoutException("GPU frame release timeout");
                 return;
             }

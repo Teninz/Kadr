@@ -14,13 +14,14 @@ export const defaultBackground = '#000000';
 export const validBackground = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
 export function captureFps(video, outputs, canvases=[], defaults={}) {
+  const requested=defaults.priority==='game' ? Math.min(video.fps,30) : video.fps;
   const pixels = (video.outputWidth || video.width) * (video.outputHeight || video.height);
   // Bound the workload sent to MediaRecorder. Excess input can truncate video at stop instead of merely dropping frames.
   const limit = Math.max(1, Math.floor(500_000_000 / (pixels * Math.max(1, outputs))));
   const direct = outputs>0 && canvases.length===outputs &&
     canvases.every(item=>(item.encoding?.encoder || item.encoder || defaults.encoder)==='gpu_h264');
-  if (direct && pixels<=1920*1080) return Math.min(video.fps,Math.max(60,limit));
-  return Math.min(video.fps, limit);
+  if (direct && pixels<=1920*1080) return Math.min(requested,Math.max(60,limit));
+  return Math.min(requested, limit);
 }
 
 export const formats = {
@@ -131,6 +132,8 @@ export function readRecording(raw) {
     defaultAudio: readDefaultAudio(raw?.defaultAudio),
     showLoad: raw?.showLoad !== false,
     d3d11: raw?.d3d11 === true,
+    priority: ['game','record','stream'].includes(raw?.priority) ? raw.priority : 'stream',
+    prewarm: raw?.prewarm !== false,
     replaySeconds: replayDurations.includes(raw?.replaySeconds) ? raw.replaySeconds : 30,
     theme: raw?.theme === 'light' ? 'light' : 'dark',
     outputs: Array.isArray(raw?.outputs) ? readOutputs(raw.outputs) : [defaultOutput()],
