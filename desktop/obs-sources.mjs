@@ -1,4 +1,7 @@
 import { app, dialog, ipcMain } from 'electron';
+import { launchQt } from './qt-docks.mjs';
+import { inspectBinary,activateRevision,movePackage,removedPackage,packageId } from './extension-packages.mjs';
+import { existsSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -7,7 +10,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const fileExists = async path => (await stat(path).catch(() => null))?.isFile();
+const fileExists = async path => !!(await stat(path).catch(() => null))?.isFile();
 const directoryExists = async path => (await stat(path).catch(() => null))?.isDirectory();
 const keyPattern = /^[a-f0-9]{64}$/;
 const sourcePattern = /^[a-z0-9_.-]{1,128}$/i;
@@ -168,6 +171,24 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
 export function installObsSources(allowed, window, resources, profile) {
   const executable = join(resources, 'ObsSourceHost.exe');
   const storage = join(profile, 'ObsPlugins');
+  const safeFile=join(storage,'safe-start');
+  const safe=process.argv.includes('--safe-mode') || existsSync(safeFile);
+  const inUse=id=>[...open.values()].some(item=>item.modules?.includes(id)) || panels.has(id);
+  function failedModule(ids) {
+    const unique=[...new Set(ids.filter(packageId))];
+    for (const id of unique) {
+      const owner=window();
+      void writeFile(join(storage,id,'failure.json'),JSON.stringify({time:Date.now(),chain:unique.length>1}))
+        .catch(()=>{}).then(()=>{
+          if(owner && !owner.isDestroyed()) owner.webContents.send('kadr:qt-event',id,'crash');
+        });
+    }
+  }
+  function monitor(item) {
+    item.process.done.then(code=>{
+      if(code!==0 && !item.closed) failedModule(item.modules);
+    });
+  }
   const runtime = () => obsRuntime(resources);
   const gamePath = join(resources,'ObsRuntime','core','win-capture');
   const gamePlugin = { id:'game', dll:join(gamePath,'win-capture.dll'), data:join(gamePath,'data') };
@@ -211,12 +232,15 @@ export function installObsSources(allowed, window, resources, profile) {
     const file = join(storage, id, 'plugin.json');
     try {
       const entry = JSON.parse(await readFile(file,'utf8'));
-      return {...entry,disabled:await fileExists(join(storage,id,'disabled'))};
+      const failure=await readFile(join(storage,id,'failure.json'),'utf8').then(JSON.parse).catch(()=>null);
+      return {...entry,disabled:safe || !!failure || await fileExists(join(storage,id,'disabled')),failure};
     }
     catch { throw Error('Пакет OBS отсутствует в этом профиле. Добавьте его в свойствах источника.'); }
   }
-  async function register(chosen) {
+  async function register(chosen,previous) {
+    if(safe) throw Error('Перезапустите КАДР в обычном режиме для подключения модулей.');
     const archive = extname(chosen).toLowerCase() === '.zip';
+    if(previous && !archive) throw Error('Для обновления выберите ZIP новой версии.');
     if ((await stat(chosen)).size > 256 * 1024 * 1024) throw Error('Пакет OBS превышает 256 МБ.');
     const sha = createHash('sha256');
     if (archive) for await (const bytes of createReadStream(chosen)) sha.update(bytes);
@@ -227,7 +251,12 @@ export function installObsSources(allowed, window, resources, profile) {
       const environment = await runtime();
       const folder = join(storage, id);
       const existing = await installed(id).catch(() => null);
-      if (existing?.schema === 2 && archive) return existing;
+      if (existing?.schema === 2 && !previous && (archive || existing.revision)) {
+        if(existing.revision && existing.revision!==id) throw Error('Пакет уже обновлён. Для замены используйте «Обновить из ZIP…».');
+        return existing;
+      }
+      if(!previous && await removedPackage(storage,id)) throw Error('Пакет уже есть в разделе удалённых. Восстановите его.');
+      if(previous && (previous.revision || previous.id)===id) throw Error('Эта версия уже установлена.');
       await mkdir(storage, { recursive: true });
       const scratch = await mkdtemp(join(storage, 'import-'));
       try {
@@ -255,15 +284,33 @@ export function installObsSources(allowed, window, resources, profile) {
           dll = modules[0].path;
         }
         const binary = { dll, data: await dataDirectory(dll, config) };
-        const probe = hostFrames(executable, environment, binary, config, 'probe', '', '', 640, 360);
         let result;
-        try { result = JSON.parse((await probe.first).toString('utf8')); }
-        finally {
-          probe.close();
-          await probe.done;
+        const info=await inspectBinary(dll);
+        if(previous && basename(previous.dll).toLowerCase()!==info.name.toLowerCase())
+          throw Error('Выберите обновление того же модуля.');
+        const consent=await dialog.showMessageBox(window(),{type:'warning',title:'Проверка расширения',
+          message:basename(chosen),detail:info.name+' · '+info.platform+'\n\nФормат проверен. Для проверки совместимости КАДР запустит код модуля с правами вашего пользователя. Продолжайте только для доверенного файла.',
+          buttons:['Отмена','Проверить и подключить'],defaultId:0,cancelId:0});
+        if(consent.response!==1) return null;
+        if (info.dock) {
+          const probe=launchQt({executable,runtime:environment,plugin:binary,config,probe:true});
+          let docks;
+          try { docks=await probe.ready; } finally { await probe.done; }
+          result={schema:2,docks,sources:[],filters:[]};
+        } else {
+          const probe = hostFrames(executable, environment, binary, config, 'probe', '', '', 640, 360);
+          try { result = JSON.parse((await probe.first).toString('utf8')); }
+          finally {
+            probe.close();
+            await probe.done;
+          }
         }
         const relocated = path => path === scratch || path.startsWith(scratch + '\\') ? folder + path.slice(scratch.length) : path;
         const plugin = { id, title: basename(chosen), dll: relocated(dll), data: relocated(binary.data), ...result };
+        if(previous) {
+          if(inUse(previous.id)) throw Error('Сначала отключите источники, фильтры и окна этого модуля.');
+          return await activateRevision(storage,previous,{...plugin,dll,data:binary.data},scratch);
+        }
         await writeFile(join(scratch, 'plugin.json'), JSON.stringify(plugin));
         if (existing) {
           await writeFile(join(folder, 'plugin.json'), JSON.stringify(plugin));
@@ -274,14 +321,68 @@ export function installObsSources(allowed, window, resources, profile) {
     registering.set(id, task);
     return task;
   }
-  const publicInfo = ({id,title,version,sources=[],filters=[],transitions=[],encoders=[],outputs=[],services=[],disabled=false}) =>
-    ({id,title,version,sources,filters,transitions,encoders,outputs,services,disabled});
+  const panels=new Map();
+  const watched=new WeakSet();
+  let recordState=0, generation=0;
+  const publicInfo = ({id,title,version,sources=[],filters=[],transitions=[],encoders=[],outputs=[],services=[],disabled=false,docks=[],failure}) =>
+    ({id,title,version,sources,filters,transitions,encoders,outputs,services,disabled,docks,
+      safe,failure,active:inUse(id),
+      panelOpen:panels.has(id),panelControl:!!panels.get(id)?.control});
+  function closePanels() {
+    generation++;
+    for (const panel of panels.values()) panel.close();
+    panels.clear();
+  }
+  ipcMain.on('kadr:qt-state',(event,value)=>{
+    if(!allowed(event) || ![0,1,2].includes(value) || value===recordState) return;
+    recordState=value;
+    for(const panel of panels.values()) panel.send(value);
+  });
+  ipcMain.on('kadr:qt-position',(event,id,rect)=>{
+    if(!allowed(event) || !panels.has(id) || !Array.isArray(rect) || rect.length!==4 ||
+       !rect.every(v=>Number.isSafeInteger(v) && v>=0 && v<=65535)) return;
+    panels.get(id).send('rect '+rect.join(' '));
+  });
+  ipcMain.handle('kadr:qt-panel',async(event,id,action,control,language)=>{
+    if(!allowed(event) || !keyPattern.test(id) || !['open','close','embed'].includes(action)) throw Error('Invalid Qt panel');
+    const current=generation;
+    if(action==='close') { await panels.get(id)?.close(); return; }
+    const plugin=await installed(id);
+    if(plugin.disabled || !plugin.docks?.length) throw Error('Qt panel unavailable');
+    const environment=await runtime();
+    if(!allowed(event) || generation!==current) return;
+    if(panels.has(id)) {
+      if(action==='open') { panels.get(id).send('rect 0 0 -1 0');panels.get(id).send('show'); }
+      return;
+    }
+    const owner=event.sender;
+    if(!watched.has(owner)) {
+      watched.add(owner);
+      owner.on('did-start-loading',closePanels);
+      owner.on('render-process-gone',closePanels);
+    }
+    const panel=launchQt({executable,runtime:environment,plugin,config:join(storage,id,'config'),
+      parent:window().getNativeWindowHandle().readBigUInt64LE().toString(),embed:action==='embed',
+      control:control===true,language,state:recordState,
+      onCommand:command=>{
+        if(!owner.isDestroyed() && panels.get(id)===panel) owner.send('kadr:qt-event',id,command);
+      }});
+    panels.set(id,panel);
+    panel.done.then(({failed})=>{
+      if(panels.get(id)!==panel) return;
+      panels.delete(id);
+      if(failed) failedModule([id]);
+      if(!owner.isDestroyed() && !failed) owner.send('kadr:qt-event',id,'closed');
+    });
+    await panel.ready;
+  });
   const videoInfo = plugin => ({...publicInfo(plugin),sources:plugin.sources.filter(entry=>entry.flags===undefined || (entry.flags&1))});
   const packages = async () => (await Promise.all((await entries()).map(entry => installed(entry.name).catch(()=>null)))).filter(Boolean);
   const stop = handle => {
     const item = open.get(handle);
     if (!item) return;
     open.delete(handle);
+    item.closed=true;
     item.process?.close();
   };
   ipcMain.handle('kadr:obs-list', async event => {
@@ -291,28 +392,53 @@ export function installObsSources(allowed, window, resources, profile) {
     if (!allowed(event)) return [];
     return [await installed(builtinId),...await packages()].map(publicInfo);
   });
+  ipcMain.handle('kadr:obs-maintain',async(event,action,id)=>{
+    if(!allowed(event)) throw Error('Недоступно.');
+    await mkdir(storage,{recursive:true});
+    if(action==='status') {
+      const trash=await readdir(join(storage,'removed')).catch(()=>[]);
+      const removed=(await Promise.all(trash.map(id=>removedPackage(storage,id)))).filter(Boolean);
+      return {safe,next:await fileExists(safeFile),removed};
+    }
+    if(action==='safe' && typeof id==='boolean') {
+      if(id) await writeFile(safeFile,''); else await rm(safeFile,{force:true});
+      return;
+    }
+    if(!packageId(id) || !['remove','restore'].includes(action)) throw Error('Недоступно.');
+    if(inUse(id)) throw Error('Сначала отключите источники, фильтры и окна этого модуля.');
+    if(action==='remove') {
+      const plugin=await installed(id);
+      const answer=await dialog.showMessageBox(window(),{type:'question',title:'Удалить расширение?',message:plugin.title,
+        detail:'Пакет и настройки можно восстановить из раздела удалённых.',buttons:['Отмена','Удалить'],defaultId:0,cancelId:0});
+      if(answer.response!==1) return;
+    }
+    if(inUse(id)) throw Error('Модуль используется.');
+    await movePackage(storage,id,action==='restore');
+  });
   ipcMain.handle('kadr:obs-enable',async (event,id,enable)=>{
     if (!allowed(event) || !keyPattern.test(id) || typeof enable !== 'boolean') throw Error('Недоступный пакет.');
     await installed(id);
     const file=join(storage,id,'disabled');
-    if (enable) await rm(file,{force:true});
-    else await writeFile(file,'');
+    if (enable) {
+      await rm(file,{force:true});
+      await rm(join(storage,id,'failure.json'),{force:true});
+    }
+    else { await writeFile(file,''); await panels.get(id)?.close(); }
     return publicInfo(await installed(id));
   });
-  ipcMain.handle('kadr:obs-import', async event => {
+  ipcMain.handle('kadr:obs-import', async (event,update) => {
     if (!allowed(event)) return null;
+    const previous=packageId(update) ? await installed(update) : null;
+    if(previous && inUse(update)) throw Error('Сначала отключите источники, фильтры и окна этого модуля.');
     const chosen = await dialog.showOpenDialog(window(), {
       title: 'Выбрать доверенный плагин OBS',
-      filters: [{ name: 'Модули OBS (ZIP, DLL)', extensions: ['zip', 'dll'] }],
+      filters: [{ name: previous?'ZIP':'Модули OBS (ZIP, DLL)', extensions: previous?['zip']:['zip','dll'] }],
       properties: ['openFile', 'dontAddToRecent'],
     });
     if (chosen.canceled) return null;
     if (!['.zip', '.dll'].includes(extname(chosen.filePaths[0]).toLowerCase())) throw Error('Выберите пакет ZIP или модуль DLL.');
-    const consent = await dialog.showMessageBox(window(),{type:'warning',title:'Добавить плагин OBS',
-      message:basename(chosen.filePaths[0]),detail:'Для проверки КАДР запустит код модуля с правами вашего пользователя. Добавляйте только плагины из доверенных источников.',
-      buttons:['Отмена','Добавить'],defaultId:0,cancelId:0});
-    if (consent.response !== 1) return null;
-    return publicInfo(await register(chosen.filePaths[0]));
+    const result=await register(chosen.filePaths[0],previous);
+    return result ? publicInfo(await installed(result.id)) : null;
   });
   async function selectedPlugin(id, source) {
     const plugin = await installed(id);
@@ -355,7 +481,7 @@ export function installObsSources(allowed, window, resources, profile) {
     if (!allowed(event) || !handlePattern.test(handle) || open.has(handle) || !['audio','video'].includes(kind) ||
         !Array.isArray(chain) || !chain.length || chain.length>8 || ![w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=1920) || w*h>1920*1080)
       throw Error('Проверьте параметры фильтров.');
-    const item={bytes:audio ? 8192 : w*h*4};
+    const item={bytes:audio ? 8192 : w*h*4,modules:chain.map(x=>x?.plugin)};
     open.set(handle,item);
     const config=join(storage,'processors',handle);
     try {
@@ -374,6 +500,7 @@ export function installObsSources(allowed, window, resources, profile) {
       await writeFile(file,JSON.stringify(specs));
       if (open.get(handle)!==item) throw Error('Подключение отменено.');
       item.process=hostFrames(executable,env,specs[0],config,'filter',kind,file,w,h);
+      monitor(item);
       await item.process.first;
       await rm(file,{force:true});
     } catch(e) { stop(handle); throw e; }
@@ -414,7 +541,7 @@ export function installObsSources(allowed, window, resources, profile) {
   });
   ipcMain.handle('kadr:obs-open', async (event, handle, options) => {
     if (!allowed(event) || typeof handle !== 'string' || !handlePattern.test(handle) || open.has(handle)) return;
-    const item = { revision: 0, events: new Map() };
+    const item = { revision: 0, events: new Map(),modules:[options?.plugin] };
     open.set(handle, item);
     let settings;
     try {
@@ -445,6 +572,7 @@ export function installObsSources(allowed, window, resources, profile) {
         item.png = png;
         item.revision++;
       }, message => item.events.set(message.kind, message), window());
+      monitor(item);
       await item.process.first;
     } catch (error) {
       stop(handle);
@@ -477,6 +605,11 @@ export function installObsSources(allowed, window, resources, profile) {
   });
   ipcMain.on('kadr:obs-close', (event, handle) => { if (allowed(event)) stop(handle); });
   return () => {
+    closePanels();
+    ipcMain.removeHandler('kadr:qt-panel');
+    ipcMain.removeHandler('kadr:obs-maintain');
+    ipcMain.removeAllListeners('kadr:qt-state');
+    ipcMain.removeAllListeners('kadr:qt-position');
     for (const handle of open.keys()) stop(handle);
     for (const action of ['list','modules','enable','filter-open','filter-frame','import', 'inspect','path', 'saved-settings', 'open', 'frame', 'request']) ipcMain.removeHandler(`kadr:obs-${action}`);
     ipcMain.removeAllListeners('kadr:obs-close');

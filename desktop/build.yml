@@ -8,6 +8,7 @@ files:
   - '!desktop/build.yml'
   - '!desktop/prepare-resources.mjs'
   - '!desktop/prepare-obs.mjs'
+  - '!desktop/prepare-qt.mjs'
   - 'ui/**/*'
   - 'Kadr.ico'
   - 'local-server.mjs'

@@ -1,4 +1,5 @@
 import { kText, kFmt } from './i18n.js';
+import { sourceCommands } from './plugin-commands.js';
 import { releaseAudioFilters, updateAudioFilters } from './obs-filter-runtime.js';
 const audioTypes = new Set(['microphone', 'system']);
 const displayTypes = new Set(['display', 'game', 'system']);
@@ -137,10 +138,21 @@ export class MediaSources {
             settings:JSON.stringify({window:source.gameTarget,capture_cursor:source.gameCursor !== false}),width:1920,height:1080});
         } else if (native) {
           resource.obsInput = command => desktop.obsInput(handle, command);
-          resource.obsRequest = command => desktop.obsRequest(handle, command);
+          let issued = 0, applied = 0;
+          resource.obsRequest = async command => {
+            const request = ++issued;
+            const result = await desktop.obsRequest(handle, command);
+            if (!closed && request > applied && command.kind !== 'draft') {
+              applied = request;
+              resource.obsCommands = sourceCommands(result);
+              if (!preview && this.resources.get(source.id) === resource)
+                this.onObsEvent?.(source.id, {kind:'commands'});
+            }
+            return result;
+          };
           await desktop.openObsSource(handle, { plugin: source.obsPlugin, source: source.obsSource, sourceId: source.id, name: source.name,
             settings: source.obsSettings, width: source.widgetWidth, height: source.widgetHeight });
-          resource.obsRequest({ kind: 'describe' }).then(result => { resource.obsHotkeys = result.hotkeys; }).catch(() => {});
+          void resource.obsRequest({kind:'describe'}).catch(() => {});
         }
         else {
           resource.widgetAudio = enabled => desktop.widgetAudio(handle, enabled);

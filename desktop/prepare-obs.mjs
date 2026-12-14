@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { prepareQt } from './prepare-qt.mjs';
 
 const run = promisify(execFile);
 const path = name => fileURLToPath(new URL(name, import.meta.url));
@@ -61,9 +62,10 @@ try {
     'Official build dependencies and recipes: https://github.com/obsproject/obs-deps',
     `Microsoft Visual C++ Redistributable x64 v14: ${redist}`,
     '',
-    'The Kadr native plugin host and its two-entry frontend adapter are supplied in HostSource.',
+    'The Kadr native plugin host and frontend adapters are supplied in HostSource. See also ../ObsQt/NOTICE.txt.',
   ].join('\n'));
-  const native = ['ObsSourceHost.cs', 'ObsSourceProperties.cs', 'ObsFilterHost.cs', 'ObsFrontend.c'];
+  await prepareQt(resources,scratch,archive);
+  const native = ['ObsSourceHost.cs', 'ObsSourceProperties.cs', 'ObsFilterHost.cs', 'ObsFrontend.c','ObsQtHost.cs','ObsQtFrontend.cpp'];
   const hostSource = join(runtime, 'HostSource');
   await mkdir(hostSource, { recursive: true });
   await Promise.all(native.map(file => copyFile(path(`../native/${file}`), join(hostSource, file))));

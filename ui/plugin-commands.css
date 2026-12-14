@@ -1,0 +1,88 @@
+.dock.plugin-controls {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+}
+.plugin-controls .command-bar {
+  display:flex;
+  flex-wrap:wrap;
+  flex:none;
+  align-items:center;
+  gap:4px;
+  padding:5px;
+  border-bottom:1px solid var(--line);
+}
+.plugin-controls .command-bar input {
+  flex:1;
+  width:0;
+  min-width:0;
+  min-height:24px;
+  padding:3px 6px;
+  font-size:12px;
+}
+.plugin-controls .command-bar button {
+  min-height:24px;
+  min-width:22px;
+  padding:2px 6px;
+  font-size:12px;
+}
+.command-count { color:var(--muted); font-variant-numeric:tabular-nums; margin-left:auto; padding-inline:2px; }
+.plugin-controls .command-list {
+  flex:1;
+  min-height:0;
+  overflow:auto;
+  padding:5px;
+  scrollbar-width:thin;
+}
+.command-list.is-target { outline:2px solid var(--selected); outline-offset:-2px; background:var(--focus); }
+.command-list .command-row { display:flex; gap:2px; align-items:stretch; margin-bottom:4px; }
+.command-row.insert-before { box-shadow:0 -2px var(--selected); }
+.command-row button { min-width:0; border-radius:4px; border:1px solid transparent; }
+.command-row .command-trigger {
+  display:flex;
+  align-items:center;
+  flex:1;
+  text-align:left;
+  justify-content:space-between;
+  padding:5px 7px;
+  background:var(--raised);
+  gap:6px;
+  font-size:12px;
+  line-height:1.35;
+  white-space:normal;
+}
+.command-trigger .command-text { display:grid; min-width:0; overflow-wrap:anywhere; }
+.command-text .command-note { color:var(--selected); font-size:11px; margin-top:3px; }
+.plugin-controls .command-detach { color:var(--selected); }
+.plugin-controls .command-bar input::placeholder { color:var(--muted); }
+@container (max-width:245px) {
+  .command-trigger kbd { display:none; }
+  .plugin-controls .command-bar { gap:3px; }
+  .plugin-controls .command-bar button { padding-inline:4px; }
+}
+.command-text small { font-size:11px; color:var(--muted); text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.command-trigger[aria-pressed=true] { background:var(--focus); border-left:3px solid var(--selected); padding-left:5px; }
+.command-trigger[aria-pressed=true] .command-state { color:var(--selected); }
+.command-trigger .command-state,.command-trigger kbd { color:var(--muted); font-size:11px; font-weight:600; }
+.command-row .command-more { flex:0 0 24px; padding:0; color:var(--muted); }
+.command-row button:hover:not(:disabled) { border-color:var(--selected); }
+.plugin-controls.is-mini .command-bar { display:none; }
+.plugin-controls.is-mini .command-trigger { padding-block:2px; }
+.plugin-controls.is-mini .command-text { display:flex; gap:4px; align-items:baseline; }
+.plugin-controls.is-mini .command-text > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plugin-controls.is-mini .command-text small { max-width:32%; }
+.command-list .settings-note { margin:5px 3px 8px; line-height:1.45; }
+.command-list > button { font-size:12px; width:100%; }
+#qt-viewport { flex:1; min-height:0; display:grid;place-items:center;overflow:hidden; }
+#qt-bar select { min-width:0;flex:1;font-size:12px;padding:2px 6px;min-height:24px; }
+.plugin-controls[data-dock=qt].is-mini .command-bar { display:flex; }
+.obs-manager .obs-tools { display:flex;gap:6px;align-items:center;flex-wrap:wrap; }
+.obs-manager .obs-tools input[type=search] { flex:1;min-width:120px; }
+.obs-manager .obs-row { flex-wrap:wrap; }
+.obs-manager .obs-row strong { overflow-wrap:anywhere; }
+.obs-manager .obs-actions { display:flex;flex-wrap:wrap;gap:6px; }
+.obs-manager .obs-actions button { padding:3px 9px;min-height:24px;font-size:12px; }
+.obs-manager .obs-incident { color:var(--danger,#ea7477); }
+.plugin-controls .command-group { flex:none;margin:4px 5px 0;padding:2px 6px;min-height:23px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px; }
+.plugin-controls.is-mini .command-group { display:none; }

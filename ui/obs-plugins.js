@@ -14,29 +14,80 @@ export function acceptsFilter({flags},kind) {
   return kind === 'audio' ? !!(flags & 2) : !!(flags & 1) && !(flags & 4);
 }
 
-export function pluginManager() {
+export function pluginManager(closeDialog,workspace) {
   const api = window.kadrDesktop;
   const root = el('div','obs-packages obs-manager');
   const list = el('div','obs-packages');
   const state = el('div','settings-note');
   const heading = el('div','obs-row');
   const install = button(kText('＋ Добавить ZIP или DLL'),()=>refresh(()=>api.importObsSource()));
+  const tools=el('div','obs-tools');
+  const search=Object.assign(el('input'),{type:'search',placeholder:kText('Поиск по модулям и компонентам')});
+  const safeLabel=el('label','checkbox');
+  const safe=Object.assign(el('input'),{type:'checkbox'});
+  safeLabel.append(safe,document.createTextNode(kText('Запускать без сторонних плагинов')));
+  const status=el('p','settings-note');
+  tools.append(search,safeLabel);
+  safe.onchange=()=>refresh(()=>api.maintainPlugin('safe',safe.checked));
+  function filter() {
+    for (const card of list.children) card.hidden=!card.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+  }
+  search.oninput=filter;
   heading.append(el('strong','',kText('Модули в этом профиле')),install);
-  root.append(heading,state,list,el('p','settings-note',kText('Для видео откройте «Фильтры изображения» у источника. Для звука выберите аудиофильтры в микшере. Отключение пакета действует при следующем подключении.')));
+  root.append(heading,tools,status,state,list,el('p','settings-note',kText('Для видео откройте «Фильтры изображения» у источника. Для звука выберите аудиофильтры в микшере. Отключение пакета действует при следующем подключении.')));
   async function refresh(action) {
-    install.disabled = list.inert = true;
+    safe.disabled=install.disabled = list.inert = true;
     state.textContent = kText('Проверяю модули…');
     try {
       const updated = await action?.();
-      const modules = await api.obsModules();
+      const [modules,info] = await Promise.all([api.obsModules(),api.maintainPlugin('status')]);
+      safe.checked=info.next;
+      status.textContent=[info.safe?kText('Сейчас включён безопасный режим.'):'',
+        info.safe!==info.next?kText('Режим изменится после перезапуска КАДР.'):''].filter(Boolean).join(' ');
+      status.hidden=!status.textContent;
+      install.dataset.safe=String(info.safe);
       list.replaceChildren();
-      for (const mod of modules) {
+      for (const mod of modules.sort((a,b)=>Number(a.id==='obs-filters')-Number(b.id==='obs-filters'))) {
         const card = el('section','obs-pack');
         const row = el('div','obs-row');
         const builtin = mod.id === 'obs-filters';
         row.append(el('strong','',mod.title || kText('Модуль OBS')),el('span','obs-state',builtin ? kText('Встроено') : mod.disabled ? kText('Отключён') : kText('Включён')));
-        if(!builtin) row.append(button(mod.disabled?kText('Включить'):kText('Отключить'),()=>refresh(()=>api.enableObsModule(mod.id,mod.disabled))));
+        if(!builtin && !info.safe) row.append(button(mod.disabled?kText('Включить'):kText('Отключить'),()=>refresh(()=>api.enableObsModule(mod.id,mod.disabled))));
         card.append(row);
+        if(mod.failure) card.append(el('div','settings-note obs-incident',
+          (mod.failure.chain?kText('Сбой цепочки фильтров. Проверьте модули по одному.'):kText('Отключено после сбоя процесса.'))+' · '+new Date(mod.failure.time).toLocaleString()));
+        if(!builtin) {
+          const manage=el('div','obs-actions');
+          const update=button(kText('Обновить из ZIP…'),()=>refresh(()=>api.importObsSource(mod.id)));
+          const remove=button(kText('Удалить'),()=>refresh(()=>api.maintainPlugin('remove',mod.id)));
+          update.disabled=info.safe || mod.active;
+          remove.disabled=mod.active;
+          manage.append(update,remove);
+          if(mod.active) manage.append(el('span','settings-note',kText('Для замены или удаления отключите модуль и перезапустите КАДР.')));
+          card.append(manage);
+        }
+        if (mod.docks?.length) {
+          const actions=el('div','obs-row');
+          const permission=el('label','checkbox');
+          const check=Object.assign(el('input'),{type:'checkbox',disabled:mod.panelOpen || mod.disabled,checked:mod.panelControl});
+          permission.append(check,document.createTextNode(kText('Разрешить запуск и остановку записи до закрытия панели')));
+          const open=async mode=>{
+            list.inert=install.disabled=true;
+            try {
+              await api.qtPanel(mod.id,mode,check.checked,document.documentElement.lang);
+              if(root.isConnected) closeDialog();
+              if(mode==='embed') workspace.attach(mod);
+              else workspace.remove(mod.id);
+            } catch(error) { state.textContent=error.message; }
+            finally { list.inert=install.disabled=false; }
+          };
+          const launch=button(mod.panelOpen?kText('Открыть в отдельном окне'):kText('Открыть панель Qt'),()=>open('open'));
+          const embed=button(kText('Встроить в КАДР'),()=>open('embed'));
+          embed.disabled=launch.disabled=mod.disabled;
+          actions.append(el('strong','',mod.docks.map(d=>d.label||d.id).join(' · ')),embed,launch);
+          if(mod.panelOpen) actions.append(button(kText('Закрыть панель'),()=>refresh(()=>api.qtPanel(mod.id,'close'))));
+          card.append(actions,permission);
+        }
         const groups = [
           [kText('Видеоисточники'),mod.sources.filter(f=>f.flags===undefined || f.flags&1)],
           [kText('Видеофильтры'),mod.filters.filter(f=>acceptsFilter(f,'video'))],
@@ -56,14 +107,22 @@ export function pluginManager() {
           section.append(tags);
           card.append(section);
         }
-        if (!groups.some(([,items])=>items.length))
+        if (!mod.docks?.length && !groups.some(([,items])=>items.length))
           card.append(el('div','settings-note',kText('Плагин не зарегистрировал доступных компонентов. Возможно, он требует интерфейс OBS Studio.')));
         list.append(card);
       }
-      state.textContent = updated ? kText('Обновлено · ')+updated.title : kText('Плагины Windows x64 для OBS 33. Собственные окна Qt плагинов не поддерживаются.');
+      for(const item of info.removed) {
+        const row=el('div','obs-row');
+        row.append(el('strong','',item.title),el('span','obs-state',kText('Удалено')),
+          button(kText('Восстановить'),()=>refresh(()=>api.maintainPlugin('restore',item.id))));
+        list.append(row);
+      }
+      filter();
+      state.textContent = updated ? kText('Обновлено · ')+updated.title : kText('Плагины Windows x64. Панели Qt 6 можно встроить или открыть отдельно.');
     } catch (error) {state.textContent = error.message;}
-    finally {install.disabled = list.inert = false;}
+    finally {install.disabled=install.dataset.safe==='true';safe.disabled=list.inert=false;}
   }
+  root.addEventListener('qtclosed',()=>{if(!list.inert) void refresh();});
   void refresh();
   return root;
 }
@@ -88,7 +147,7 @@ export function filterEditor(source,kind) {
   const add = button(kText('＋ Добавить'),()=>{
     const choice = choices[select.value];
     if (!choice || entries.length>=8) return;
-    entries.push({...choice,enabled:true,settings:'{}'});
+    entries.push({...choice,controlId:crypto.randomUUID(),enabled:true,settings:'{}'});
     render(entries.at(-1));
   });
   row.append(select,add);

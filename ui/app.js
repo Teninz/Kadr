@@ -1,6 +1,7 @@
 import { kText, kFmt } from './i18n.js';
 import { readObsStack } from './source-config.js';
 import { filterEditor, pluginManager } from './obs-plugins.js';
+import { setupQtWorkspace } from './qt-workspace.js';
 import { pruneVideoFilters } from './obs-filter-runtime.js';
 import { programSurface, renderBatch } from './render-batch.js';
 import { D3DCompositor } from './d3d-compositor.js';
@@ -47,6 +48,7 @@ import { effects, groups, readEffect, readTransitionSettings } from './scene-tra
 import { paintTransition } from './transition-render.js';
 import { makeTransitionEditor } from './transition-editor.js';
 import { obsInteraction, obsSourceEditor } from './obs-source-editor.js';
+import { pluginActions, readBoards, readLabels, readGroups, changeGroup, setupCommandPanels } from './plugin-commands.js';
 import { captureHint, sourceCards, sourceCatalog, sourcePreview } from './source-catalog.js';
 
 const $ = id => document.getElementById(id);
@@ -100,6 +102,9 @@ function readProject(input) {
   };
   const scenes = input.scenes.slice(0, 100).map(scene => ({
     id: uniqueId(scene?.id), name: name(scene?.name, kText('Сцена')),
+    pluginBoards: readBoards(scene?.pluginBoards),
+    pluginGroups: readGroups(scene?.pluginGroups),
+    pluginLabels: readLabels(scene?.pluginLabels),
     drawings: readDrawingLayers(scene?.drawings),
     sources: Array.isArray(scene?.sources) ? scene.sources.slice(0, 100).filter(source => Object.hasOwn(types, source?.type)).map(source => ({
       id: uniqueId(source.id), name: name(source.name, types[source.type]), type: source.type,
@@ -263,7 +268,10 @@ const media = new MediaSources((sourceId, error) => {
 }, (sourceId, event) => {
   const source = allSources().find(item => item.id === sourceId);
   if (!source) return;
-  if (event.kind === 'settings' && typeof event.settings === 'string' && event.settings.length <= 128000) {
+  if (event.kind === 'commands') {
+    commandPanels.refresh();
+    if (project.recording.globalKeys.length || registered.size) void syncKeys();
+  } else if (event.kind === 'settings' && typeof event.settings === 'string' && event.settings.length <= 128000) {
     source.obsSettings = event.settings;
     save();
   } else if (event.kind === 'showProperties') {
@@ -277,6 +285,19 @@ const defaultAudio = new DefaultAudio(media, () => {
   refreshMixer();
 });
 const recorder = new Recorder(updateRecordControls);
+window.kadrDesktop?.onQtPanel?.((id,action)=>{
+  if (['failed','closed','detached','crash'].includes(action)) {
+    qtWorkspace.remove(id);
+    document.querySelector('.obs-manager')?.dispatchEvent(new Event('qtclosed'));
+    if(action==='crash') message(kText('Сбой расширения. Подробности в менеджере плагинов.'),true);
+    if(action==='detached') message(kText('Панель открыта в отдельном окне.'),true);
+    return;
+  }
+  if (action==='start' && recorder.phase==='idle' && !document.querySelector('dialog[open]'))
+    void record().catch(error=>message(error.message,true));
+  if (action==='stop' && ['recording','paused'].includes(recorder.phase))
+    void Promise.resolve(recorder.stop()).catch(error=>message(error.message,true));
+});
 const headphones = new MonitorOutput(media, () => programAudioSources().filter(s => canListen(s) && s.listen), error => {
   refresh();
   message(error, true);
@@ -324,9 +345,11 @@ function message(text, isError = false) {
   $('status').classList.toggle('error', isError);
 }
 
+let commandPanels;
 function save() {
   invalidatePreview();
   updateStudio();
+  commandPanels?.refresh();
   try {
     localStorage.setItem(storageKey, JSON.stringify(project));
     if (project.recording.globalKeys.length || registered.size) syncKeys();
@@ -339,6 +362,62 @@ function save() {
 const dockLayout = setupDockLayout(document.querySelector('main'), $('stage'), () => project.docks, layout => {
   project.docks = layout;
   save();
+});
+const qtWorkspace=setupQtWorkspace(dockLayout,()=>actions['obs-manager'](),message);
+commandPanels = setupCommandPanels({
+  layout:dockLayout, scene:selected, audio:()=>project.recording.defaultAudio, resources:media.resources,
+  pending:()=>pendingConnections,
+  async connect(source) {
+    if (pendingConnections.has(source)) return;
+    if (media.resources.has(source.id)) {
+      if (committed?.refs.includes(source))
+        throw Error(kText('Этот источник в программе. Чтобы заменить подключение, добавьте новый слой в предпросмотр или переключите программу на другую сцену.'));
+      media.disconnect(source.id);
+      source.autoConnect = false;
+    } else {
+      await reconnectSource(source);
+      if (!media.resources.has(source.id)) return;
+      source.autoConnect = true;
+    }
+    save();
+    refresh();
+  },
+  keys:()=>project.recording.hotkeys, save, popup:openPopup, report:message, interact:interactWithObsSource,
+  add:()=>editSource(undefined,false,'obs-plugin'),
+  editGroup(scene,action) {
+    const current=scene.pluginGroups.name;
+    const remove=action==='delete';
+    const name=nameInput(action==='rename'?current:'');
+    name.maxLength=64;
+    const title={new:kText('Новая группа пультов'),duplicate:kText('Дублировать группу'),
+      rename:kText('Переименовать группу'),delete:kText('Удалить группу пультов')}[action];
+    openDialog(title,[remove?element('p','settings-note',current+' · '+kText('Источники и фильтры останутся на сцене.')):field(kText('Название'),name)],()=>{
+      if(action==='rename' && name.value.trim()===current)return;
+      if(!changeGroup(scene,action,name.value.trim())) throw Error(kText('Укажите уникальное название группы.'));
+      save();
+    },remove?kText('Удалить'):kText('Применить'));
+    if(!remove) name.select();
+  },
+  rename(item) {
+    const scene=selected();
+    const title=input('text',scene.pluginLabels?.[item.id] ?? '');
+    title.maxLength=64;
+    title.placeholder=item.original || item.label;
+    openDialog(kText('Подпись кнопки'),[field(kText('Оставьте пустым для исходной подписи'),title)],()=>{
+      scene.pluginLabels ??= {};
+      if (title.value.trim()) scene.pluginLabels[item.id]=title.value.trim();
+      else delete scene.pluginLabels[item.id];
+      save();
+    });
+    title.select();
+  },
+  apply(changes) {
+    const finish = startEdit(kText('Команды плагинов'),false,null);
+    for (const {item,enabled} of changes) item.set(enabled);
+    updateProgramAudio();
+    finish();
+    refresh();
+  }
 });
 const broadcastDock = setupBroadcastDock($('broadcast-panel'), {
   layout:dockLayout, provider:() => project.streaming.provider, node:element, field, changed:updateViewMenu,
@@ -1087,6 +1166,7 @@ $('mini-sources').onchange = e => selectSource(canvasScene().sources.find(s=>s.i
 
 function refresh() {
   invalidatePreview();
+  commandPanels.refresh();
   const scene = selected();
   updateCanvasComposition();
   const editing = canvasScene();
@@ -3107,6 +3187,7 @@ async function stream(direct = false) {
 }
 
 function updateRecordControls() {
+  window.kadrDesktop?.qtRecordingState?.(recorder.phase==='paused'?2:recorder.phase==='recording'?1:0);
   updateStudio();
   syncClock();
   if (recorder.phase === 'idle' && !preparingOutput.has('record')) releaseDevices('record');
@@ -4122,7 +4203,11 @@ setInterval(() => { pruneVideoFilters(); pruneKeys(); },3000);
 window.addEventListener('kadr:filter-error',e=>message(kText('Фильтр OBS · ') + e.detail,true));
 if (!window.kadrDesktop?.obsModules) document.querySelector('[data-menu=plugins]').hidden = true;
 const actions = {
-  'obs-manager': () => openDialog(kText('Плагины OBS'),[pluginManager()],()=>{},kText('Готово'),true),
+  ...Object.fromEntries(['commands','pad1','pad2','qt'].map(id=>[id,()=>{
+    dockLayout.commandPanel(id,!dockLayout.hasPanel(id));
+    announceView(id);
+  }])),
+  'obs-manager': () => openDialog(kText('Менеджер плагинов'),[pluginManager(closeDialog,qtWorkspace)],()=>{},kText('Готово'),true),
   'obs-add': () => editSource(undefined,false,'obs-plugin'),
   'obs-filters': () => {
     const source = allSources().find(s => s.id === currentSource()?.id);
@@ -4273,10 +4358,14 @@ function hotkeyActions() {
     ['replay:save', kText('Сохранить повтор'), saveReplay],
   ].map(([id, label, run]) => ({ id, label, run, group: kText('Общие') }));
   const sceneActions = project.scenes.map(scene => ({ id: `scene:${scene.id}`, label: kFmt`Перейти к сцене «${scene.name}»`, group: kText('Переключение сцен'), run: () => selectScene(scene) }));
-  const pluginActions = allSources().flatMap(source => (media.resources.get(source.id)?.obsHotkeys ?? []).map(key => ({
-    id: `plugin:${source.id}:${key.name}`, label: key.label, group: kFmt`Плагин · ${source.name}`,
-    run: () => media.resources.get(source.id)?.obsInput({ kind: 'hotkey', name: key.name }),
-  })));
+  const pluginKeys = allSources().flatMap(source => pluginActions(source, media.resources.get(source.id))
+    .filter(item => /^[\w:.-]{1,200}$/.test(item.id))
+    .map(item => ({id:item.id, label:[item.group,item.label].filter(Boolean).join(' · '),
+      group:kFmt`Плагин · ${source.name}`,run:async()=>{
+        const note = await item.run();
+        if (note) message(source.name+' · '+note);
+        commandPanels.refresh();
+      }})));
   const stages = project.scenes.flatMap(scene => scene.stages.map(stage => ({
     id: 'stage:' + scene.id + ':' + stage.id, group: kText('Этапы · ') + scene.name, label: stage.name,
     run: () => switchWorkspace(scene, stage, scene === selected() ? canvasId : null),
@@ -4284,7 +4373,7 @@ function hotkeyActions() {
   const audio = [...project.recording.defaultAudio, ...allSources().filter(canCarryAudio)].map(source => ({
     id: 'mute:' + source.id, group: kText('Микшер'), label: kText('Вкл. / выкл. · ') + source.name, run: () => toggleMute(source),
   }));
-  return [...file, ...audio, ...sceneActions, ...stages, ...pluginActions, ...project.scenes.flatMap(scene => scene.sources.map(source => ({
+  return [...file, ...audio, ...sceneActions, ...stages, ...pluginKeys, ...project.scenes.flatMap(scene => scene.sources.map(source => ({
     id: `source:${source.id}`, group: kFmt`Источники · ${scene.name}`, label: kFmt`Показать / скрыть «${source.name}»`, run() {
       const finish = scene === selected() ? startEdit(kText('Видимость слоя'), false, null) : save;
       source.visible = !source.visible;
@@ -4293,8 +4382,9 @@ function hotkeyActions() {
     },
   })))];
 }
+const panelMenu = window.kadrDesktop?.obsModules ? [[kText('Команды плагинов'),'commands'],[kText('Пульт 1'),'pad1'],[kText('Пульт 2'),'pad2'],[kText('Панели Qt'),'qt']] : [];
 const menus = {
-  plugins: [[kText('Менеджер плагинов…'),'obs-manager'],[kText('Добавить источник OBS…'),'obs-add'],[kText('Фильтры выбранного источника…'),'obs-filters']],
+  plugins: [...panelMenu, null, [kText('Менеджер плагинов…'),'obs-manager'],[kText('Добавить источник OBS…'),'obs-add'],[kText('Фильтры выбранного источника…'),'obs-filters']],
   file: [[kText('Настройки'), 'settings'], [kText('Настройки трансляции'), 'stream-settings'], [kText('Данные эфира Twitch…'), 'twitch-broadcast'],
     [kText('Параллельная запись'), 'parallel-settings'], [kText('Буфер повтора…'), 'replay-toggle'], [kText('Сохранить повтор'), 'replay-save'],
     [kText('Внешнее управление…'), 'remote-control'], [kText('Последняя запись'), 'recording-result'],
@@ -4306,13 +4396,14 @@ const menus = {
   view: [[kText('Данные эфира Twitch'),'broadcast-panel'], [kText('Чат эфира'), 'twitch-chat'], [kText('Оформление чата…'), 'chat-appearance'], null,
     [kText('Режим студии'), 'studio'], [kText('Рамка источника'), 'toggle-outline'], [kText('Нагрузка CPU и GPU'), 'toggle-load'], null,
     [kText('Проектор программы'), 'projector'], [kText('Виртуальная камера'), 'virtual-camera'], null,
-    [kText('Блокировка панелей'), 'lock-docks'], [kText('Сбросить расположение панелей'), 'reset-docks']],
+    ...panelMenu, null, [kText('Блокировка панелей'), 'lock-docks'], [kText('Сбросить расположение панелей'), 'reset-docks']],
   collection: [[kText('Сохранить архив с медиа…'), 'archive'], [kText('Экспортировать коллекцию в JSON'), 'export'],
     [kText('Импортировать коллекцию…'), 'import'], [kText('До последнего импорта…'), 'undo-import']],
   help: [...(window.kadrDesktop?.updates ? [[kText('Проверить обновления…'), 'updates']] : []), [kText('Документы и конфиденциальность…'),'documents'], [kText('О программе'), 'about']],
 };
 
 const viewState = {
+  ...Object.fromEntries(panelMenu.map(([,id])=>[id,()=>dockLayout.hasPanel(id)])),
   'broadcast-panel': () => dockLayout.hasBroadcast(),
   'twitch-chat': () => !document.querySelector('[data-dock=chat]').hidden,
   studio: () => studio,
@@ -4334,7 +4425,7 @@ function announceView(action) {
 
 function updateViewMenu() {
   const popup = $('popup');
-  if (popup.hidden || popup.dataset.menu !== 'view') return;
+  if (popup.hidden || !['view','plugins'].includes(popup.dataset.menu)) return;
   for (const entry of popup.querySelectorAll('[data-switch]')) {
     const active = Boolean(viewState[entry.dataset.switch]());
     entry.setAttribute('aria-checked', active);
@@ -4370,7 +4461,7 @@ function showMenu(button) {
     const desktopOnly = action === 'projector' || action === 'virtual-camera';
       const unavailable = action === 'broadcast-panel' && !broadcastDock.available() && !dockLayout.hasBroadcast();
       return [title, actions[action], unavailable || (desktopOnly && !window.kadrDesktop), '', view ? null : tones[action] ?? button.dataset.tone,
-      '', view && viewState[action] ? action : null];
+      '', (view || button.dataset.menu === 'plugins') && viewState[action] ? action : null];
   }), button);
   if (view && window.kadrDesktop) void checkOutputs().catch(error => message(error.message, true));
 }

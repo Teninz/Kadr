@@ -1,14 +1,20 @@
 const corePanels = ['scenes', 'sources', 'controls', 'mixer', 'transitions'];
-const optionalPanels = ['chat', 'broadcast'];
+export const commandDocks = ['commands','pad1','pad2'];
+const optionalPanels = ['chat', 'broadcast','qt', ...commandDocks];
 export const dockPanels = [...corePanels, ...optionalPanels];
 export const dockGap = 8;
 export const dockTabsHeight = 28;
-const miniHeight = { scenes:56, sources:56, controls:111, mixer:108, transitions:61, chat:142, broadcast:142 };
+const miniHeight = { scenes:56, sources:56, controls:111, mixer:108, transitions:61, chat:142, broadcast:142,qt:100 };
 const workspacePanels = [...dockPanels, 'stage'];
 const minimums = {
+  qt:[255,190],
   scenes: [120, 102], sources: [135, 112], controls: [150, 163],
   mixer: [154, 120], transitions: [160, 104], chat: [194, 212], broadcast: [218, 234], stage: [290, 242],
 };
+for (const id of commandDocks) {
+  minimums[id] = [190, 160];
+  miniHeight[id] = 116;
+}
 const limit = (value, min, max) => Math.min(max, Math.max(min, value));
 const leaf = id => ({ panels: [id], active: id });
 const split = (axis, first, second, ratio, pixels) => ({ axis, first, second, ratio, ...(pixels ? { pixels } : {}) });
@@ -142,6 +148,13 @@ function restoreOptional(layout, id, fallback) {
 }
 
 export const hideChatDock = layout => hideOptional(layout,'chat',true);
+export function toggleCommandDock(layout, id, show) {
+  if (!commandDocks.includes(id) && id!=='qt') return layout;
+  if (!show) return hideOptional(layout,id,true);
+  if(id==='qt') return restoreOptional(layout,id,()=>placeDock(layout.tree,id,null,'right'));
+  const target = {commands:'sources', pad1:'mixer', pad2:'transitions'}[id];
+  return restoreOptional(layout,id,() => placeDock(layout.tree,id,target,'tabs'));
+}
 export const restoreChatDock = layout => restoreOptional(layout,'chat',() => placeDock(layout.tree,'chat','mixer','tabs'));
 export const hideBroadcastDock = (layout, remember = true) => hideOptional(layout,'broadcast',remember);
 export function restoreBroadcastDock(layout, width) {

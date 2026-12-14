@@ -15,6 +15,7 @@ import { installChatDock } from './chat-dock.mjs';
 import { installApplicationAudio } from './application-audio.mjs';
 import { initializeUpdates } from './updates.mjs';
 import { installObsSources } from './obs-sources.mjs';
+import { installPluginPanels } from './plugin-panels.mjs';
 import { findProfiles, readProfile } from './import-profiles.mjs';
 
 const appId = 'ru.kadr.studio';
@@ -172,6 +173,7 @@ async function openProject() {
     },
   });
   const contents = mainWindow.webContents;
+  installPluginPanels(mainWindow,trustedIPC);
   // Keep Chromium timers alive for recording, but explicitly suspend editor
   // work. With backgroundThrottling off, document.hidden can stay false.
   const reportVisibility = () => {

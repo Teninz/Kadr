@@ -101,6 +101,7 @@ static partial class ObsSourceHost
         pipe.Flush();
     }
 
+    [STAThread]
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
@@ -118,6 +119,7 @@ static partial class ObsSourceHost
                 throw new InvalidOperationException("Could not load the bundled obs.dll (Windows error " + Marshal.GetLastWin32Error() +
                     "). Check the Microsoft Visual C++ x64 Redistributable included in ObsRuntime.");
             base_set_log_handler(QuietLog, IntPtr.Zero);
+            if (args[5] == "qt-probe" || args[5] == "qt-run") return RunQt(args);
             if (!obs_startup(Utf8("ru-RU"), Utf8(args[4]), IntPtr.Zero)) throw new InvalidOperationException("libobs startup failed.");
             try
             {

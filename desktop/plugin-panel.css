@@ -1,0 +1,20 @@
+html { color-scheme:dark; --bg:#1e202b; --fg:#eeedf6; --muted:#bbbccc; --surface:#2a2d39; --accent:#beb4ff; --active:#36365a; }
+html.light { color-scheme:light; --bg:#f4f4fa; --fg:#262539; --muted:#55556a; --surface:#fff; --accent:#5140ae; --active:#e6e2fc; }
+body { margin:0; background:var(--bg); color:var(--fg); font:13px 'Segoe UI',sans-serif; }
+header { position:sticky; top:0; z-index:1; padding:7px; display:flex; align-items:center; gap:5px; background:var(--bg); }
+strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button { font:inherit; border:1px solid transparent; border-radius:4px; background:var(--surface); color:inherit; cursor:pointer; padding:5px 8px; }
+button:disabled { opacity:.55; cursor:default; }
+button[aria-pressed=true] { border-left-color:var(--accent); background:var(--active); }
+button:hover:not(:disabled),button:focus-visible { border-color:var(--accent); }
+button:active:not(:disabled) { background:var(--accent); color:var(--bg); }
+#pin { font-size:11px; }
+nav { display:flex; gap:5px; padding:0 7px 7px; }
+nav:has(button:enabled) button { flex:1; font-size:12px; }
+nav:not(:has(button:enabled)) { display:none; }
+#pin[aria-pressed=true], button[aria-pressed=true] span { color:var(--accent); }
+main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr)); gap:5px; padding:0 7px 7px; }
+main button { text-align:left; overflow-wrap:anywhere; position:relative; border-left-width:3px; }
+main button[aria-pressed] { padding-right:52px; }
+small { display:block; font-size:11px; color:var(--muted); }
+span { position:absolute; right:8px; top:50%; transform:translateY(-50%); font-size:11px; font-weight:600; }

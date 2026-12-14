@@ -18,6 +18,10 @@ export function copyScene(scene, name) {
     source.id = next;
   }
   const remap = key => sourceIds.get(key) ?? key;
+  const remapControl = key => key.replace(/^([^:]+):([^:]+)/, (_, kind, id) => kind + ':' + remap(id));
+  for (const boards of [copy.pluginBoards,...(copy.pluginGroups?.saved??[]).map(group=>group.boards)])
+    for (const [pad, keys] of Object.entries(boards ?? {})) boards[pad] = keys.map(remapControl);
+  if (copy.pluginLabels) copy.pluginLabels = Object.fromEntries(Object.entries(copy.pluginLabels).map(([key,value])=>[remapControl(key),value]));
   for (const canvas of [...copy.outputs, ...copy.presets.flatMap(preset => preset.outputs)]) {
     // A preset and its live canvas can refer to the same output.
     if (!canvasIds.has(canvas.id)) canvasIds.set(canvas.id, crypto.randomUUID());

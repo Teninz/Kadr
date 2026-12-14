@@ -8,6 +8,8 @@ window.addEventListener('message', event => {
 });
 
 contextBridge.exposeInMainWorld('kadrDesktop', {
+  pluginPanel: (id,view,show,bounds) => ipcRenderer.send('kadr:pad',id,view,show,bounds),
+  onPluginPanel: callback => { ipcRenderer.on('kadr:pad-event',(_, ...args)=>callback(...args)); },
   onVisibility(callback) {
     ipcRenderer.on('kadr:visible',(_,visible)=>callback(visible));
     ipcRenderer.send('kadr:visibility');
@@ -46,10 +48,15 @@ contextBridge.exposeInMainWorld('kadrDesktop', {
   importProfiles: manual => ipcRenderer.invoke('kadr:import-profiles',manual),
   obsSources: () => ipcRenderer.invoke('kadr:obs-list'),
   obsModules: () => ipcRenderer.invoke('kadr:obs-modules'),
+  qtPanel: (id,action,control,language) => ipcRenderer.invoke('kadr:qt-panel',id,action,control,language),
+  qtRecordingState: value => ipcRenderer.send('kadr:qt-state',value),
+  qtPosition: (id,rect)=>ipcRenderer.send('kadr:qt-position',id,rect),
+  onQtPanel: callback => ipcRenderer.on('kadr:qt-event',(_,id,action)=>callback(id,action)),
   enableObsModule: (id,enable) => ipcRenderer.invoke('kadr:obs-enable',id,enable),
   openObsFilters: (id,kind,chain,w,h) => ipcRenderer.invoke('kadr:obs-filter-open',id,kind,chain,w,h),
   processObsFilters: (id,bytes) => ipcRenderer.invoke('kadr:obs-filter-frame',id,bytes),
-  importObsSource: () => ipcRenderer.invoke('kadr:obs-import'),
+  importObsSource: update => ipcRenderer.invoke('kadr:obs-import',update),
+  maintainPlugin: (action,id)=>ipcRenderer.invoke('kadr:obs-maintain',action,id),
   inspectObsSource: (id, type, settings) => ipcRenderer.invoke('kadr:obs-inspect', id, type,settings),
   obsPath: style => ipcRenderer.invoke('kadr:obs-path',style),
   obsSavedSettings: type => ipcRenderer.invoke('kadr:obs-saved-settings', type),

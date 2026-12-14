@@ -12,7 +12,9 @@ export function readObsStack(chain) {
       const obj = JSON.parse(settings);
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) continue;
     } catch { continue; }
-    result.push({plugin:entry.plugin,id:entry.id,label:String(entry.label || entry.id).slice(0,160),enabled:entry.enabled !== false,settings});
+      const control = typeof entry.controlId === 'string' && /^[\w-]{1,64}$/.test(entry.controlId)
+        ? {controlId:entry.controlId} : {};
+      result.push({plugin:entry.plugin,id:entry.id,label:String(entry.label || entry.id).slice(0,160),enabled:entry.enabled !== false,settings,...control});
   }
   return result;
 }

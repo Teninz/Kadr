@@ -1,6 +1,6 @@
 import { kText, kFmt } from './i18n.js';
 import { dockGap, dockTabsHeight, minimumDockSize, placeDock, projectDocks, readDockLayout, hideChatDock, restoreChatDock } from './dock-tree.js';
-import { hasDock, hideBroadcastDock, restoreBroadcastDock } from './dock-tree.js';
+import { hasDock, hideBroadcastDock, restoreBroadcastDock, toggleCommandDock } from './dock-tree.js';
 
 export { readDockLayout };
 
@@ -398,6 +398,14 @@ export function setupDockLayout(main, stage, read, write) {
   }).observe(main);
   render();
   return {
+    hasPanel(id) { return hasDock(read().tree,id); },
+    commandPanel(id, show = true) {
+      endDrag(); endSize();
+      const current = read();
+      const next = toggleCommandDock(current,id,show);
+      if (next !== current) commit(next,true);
+      if (show) activate(id);
+    },
     hasBroadcast() { return hasDock(read().tree,'broadcast'); },
     hideBroadcast(remember = true) {
       if (!hasDock(read().tree,'broadcast')) return;

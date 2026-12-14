@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>Кадр 0.33.0</title>
+  <title>Кадр 0.35.0</title>
   <link rel="icon" type="image/png" href="/assets/kadr.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/kadr.css">
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/privacy.css">
   <link rel="stylesheet" href="/broadcast-dock.css">
   <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/plugin-commands.css">
   <script type="module" src="/startup.js"></script>
 </head>
 <body>
@@ -140,6 +141,20 @@
         <button data-action="studio" id="studio" aria-pressed="false" title="Режим студии">Студия</button>
         <button data-action="settings">Настройки</button>
       </div>
+    </section>
+    <section class="dock plugin-controls" data-dock="qt" aria-labelledby="qt-title" hidden>
+      <h2 id="qt-title">Панели Qt</h2>
+      <div class="command-bar" id="qt-bar"></div>
+      <div id="qt-viewport"></div>
+    </section>
+    <section class="dock plugin-controls" data-dock="commands" aria-labelledby="plugin-commands-title" hidden>
+      <h2 id="plugin-commands-title">Команды плагинов</h2>
+    </section>
+    <section class="dock plugin-controls" data-dock="pad1" aria-labelledby="pad1-title" hidden>
+      <h2 id="pad1-title">Пульт 1</h2>
+    </section>
+    <section class="dock plugin-controls" data-dock="pad2" aria-labelledby="pad2-title" hidden>
+      <h2 id="pad2-title">Пульт 2</h2>
     </section>
   </main>
   <footer><span id="status" role="status">Загрузка… Если сообщение остаётся, перезапустите «Кадр».</span>
