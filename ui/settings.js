@@ -441,17 +441,21 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
     },
     video() {
       const sizes = resolutions.map(size => [size, size.replace('x', ' × ') + (size === '3840x2160' ? ' (4K UHD)' : '')]);
-      const manual = control('number', video.fps, value => { video.fps = value; });
+      const highRate = note(kText('Для 144 FPS выберите «GPU · H.264 с холста» в разделе «Вывод». При записи от 120 FPS предпросмотр ограничен 30 FPS. Частота источников видна при наведении на FPS.'));
+      const setRate = value => {
+        video.fps = Number(value);
+        highRate.hidden = video.fps <= 60;
+      };
+      const manual = control('number', video.fps, setRate);
       manual.min = 1;
       manual.max = MAX_FPS;
       manual.step = 'any';
       const manualField = field(kText('Частота кадров вручную, FPS'), manual);
-      const preset = choose(frameRates.map(fps => [fps, String(fps)]), frameRates.includes(video.fps) ? video.fps : 60, value => {
-        video.fps = Number(value);
-      });
+      const preset = choose(frameRates.map(fps => [fps, String(fps)]), frameRates.includes(video.fps) ? video.fps : 60, setRate);
       const presetField = field(kText('Общие значения FPS'), preset);
       function updateMode(value) {
         video.fpsMode = value;
+        highRate.hidden = video.fps <= 60;
         presetField.hidden = value === 'manual';
         manualField.hidden = value !== 'manual';
       }
@@ -469,7 +473,7 @@ export function openSettings({ project, scene, stage, startTab, canvasId, action
         field(kText('Выходное разрешение (запись)'), choose(sizes, `${video.outputWidth}x${video.outputHeight}`, value => {
           [video.outputWidth, video.outputHeight] = value.split('x').map(Number);
         })),
-        field(kText('Режим выбора FPS'), fpsMode), presetField, manualField,
+        field(kText('Режим выбора FPS'), fpsMode), presetField, manualField, highRate,
         note(kFmt`Вручную можно задать от 1 до ${MAX_FPS} FPS. Это целевая частота. Фактическая запись зависит от источника и нагрузки.`),
       ];
     },

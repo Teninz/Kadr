@@ -399,12 +399,12 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
         const result = await streamCommand[url](ffmpeg.path, data);
         return send(response, 200, result);
       }
-      const live = /^\/api\/live\/([a-f0-9-]{36})(?:\/(stop|\d{1,10})|\/vod\/(\d{1,10}))?$/.exec(url);
+      const live = /^\/api\/live\/([a-f0-9-]{36})(?:\/(stop|\d{1,10})|\/(vod|audio)\/(\d{1,10}))?$/.exec(url);
       if (live && request.method === 'GET' && !live[2] && !live[3]) return send(response, 200, streaming.status(live[1]));
       if ((live?.[2] || live?.[3]) && request.method === 'POST') {
         const result = live[2] === 'stop'
           ? await streaming.stop(live[1], (await jsonBody(request)).abort === true)
-          : await streaming.chunk(live[1], Number(live[2] ?? live[3]), await readBody(request, 4 * 1024 * 1024), !!live[3]);
+          : await streaming.chunk(live[1], Number(live[2] ?? live[4]), await readBody(request, 4 * 1024 * 1024), live[3]);
         return send(response, 200, result);
       }
       throw new RequestError('Маршрут трансляции не найден.', 404);
@@ -544,10 +544,10 @@ export function createRecordingApi(origin, { ffmpegPath, audioBinary, streamVaul
           try {
             if (output.encodingError) throw output.encodingError;
             if (output.encoding?.encoder==='gpu_h264') {
-              const {frames,dropped,durationMs}=data.gpuStats?.[index] ?? {};
+              const {frames,dropped,durationMs,repeated=0}=data.gpuStats?.[index] ?? {};
               if (output.streams[0].codec!=='h264' || !Number.isSafeInteger(frames) || frames<1 ||
                   !Number.isSafeInteger(dropped) || dropped<0) throw Error('Некорректная запись GPU H.264.');
-              output.stats={encoder:'GPU H.264',frames,dropped,repeated:0};
+              output.stats={encoder:'GPU H.264',frames,dropped,repeated:Number.isSafeInteger(repeated) && repeated>=0 ? Math.min(frames,repeated) : 0};
               if (Number.isFinite(durationMs) && durationMs > 0 &&
                   Math.abs(durationMs - (frames + dropped) * 1000 / session.fps) < 1)
                 output.stats.durationMs = durationMs;

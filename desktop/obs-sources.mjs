@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain } from 'electron';
+import { app, dialog, ipcMain, sharedTexture } from 'electron';
 import { launchQt } from './qt-docks.mjs';
 import { inspectBinary,activateRevision,movePackage,removedPackage,packageId } from './extension-packages.mjs';
 import { existsSync } from 'node:fs';
@@ -49,10 +49,11 @@ async function dataDirectory(dll, fallback) {
   return fallback;
 }
 
-function hostFrames(executable, runtime, plugin, config, kind, source, settings, width, height, onFrame, onEvent, window) {
+function hostFrames(executable, runtime, plugin, config, kind, source, settings, width, height, onFrame, onEvent, window, textureId) {
   const native = window?.getNativeWindowHandle();
   const child = spawn(executable, [runtime.bin, runtime.data, plugin.dll, plugin.data, config, kind,
-    source, settings, String(width), String(height), native?.readBigUInt64LE().toString() ?? '0'], {
+    source, settings, String(width), String(height), native?.readBigUInt64LE().toString() ?? '0',
+    String(textureId && sharedTexture?.importSharedTexture ? process.pid : 0)], {
     cwd: runtime.bin, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, PATH: `${runtime.bin};${dirname(plugin.dll)};${process.env.PATH ?? ''}` },
   });
@@ -64,6 +65,28 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
   let serial = 0;
   const pending = new Map();
   const blocks = [];
+  let fallback=false;
+  const notify=line=>{ if (!exited && !terminate) child.stdin.write(line+'\n'); };
+  async function deliver(message) {
+    if (fallback || exited || terminate) return;
+    let imported;
+    try {
+      const {nt,width:w,height:h,token}=message;
+      if (![nt,w,h,token].every(Number.isSafeInteger) || nt<=0 || token<=0 ||
+          w<2 || h<2 || w>width || h>height) throw Error('Invalid shared surface');
+      const ntHandle=Buffer.alloc(8);
+      ntHandle.writeBigUInt64LE(BigInt(nt));
+      imported=sharedTexture.importSharedTexture({
+        textureInfo:{pixelFormat:'bgra',codedSize:{width:w,height:h},handle:{ntHandle}},
+        allReferencesReleased:()=>notify('released:'+token),
+      });
+      await sharedTexture.sendSharedTexture({frame:window.webContents.mainFrame,importedSharedTexture:imported},textureId);
+    } catch (error) {
+      fallback=true;
+      notify('fallback');
+      console.warn('D3D11 game capture fallback:',error.message);
+    } finally {imported?.release();}
+  }
   const done = new Promise(resolve => child.once('close', resolve));
   const close = () => {
     if (exited || terminate) return;
@@ -110,6 +133,12 @@ function hostFrames(executable, runtime, plugin, config, kind, source, settings,
         if (kind === 'capture' && frame[0] === 123) {
           try {
             const message = JSON.parse(frame.toString('utf8'));
+            if (textureId && message.kind==='texture') {
+              void deliver(message);
+              clearTimeout(timer);
+              resolve();
+              continue;
+            }
             const operation = pending.get(message.serial);
             if (operation) {
               clearTimeout(operation.timer);
@@ -571,7 +600,8 @@ export function installObsSources(allowed, window, resources, profile) {
       item.process = hostFrames(executable, environment, plugin, config, 'capture', source, settings, width, height, png => {
         item.png = png;
         item.revision++;
-      }, message => item.events.set(message.kind, message), window());
+      }, message => item.events.set(message.kind, message), window(),
+        game && options.textures && process.env.KADR_GAME_COMPAT!=='1' ? handle : undefined);
       monitor(item);
       await item.process.first;
     } catch (error) {

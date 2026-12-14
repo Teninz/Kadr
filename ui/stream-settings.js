@@ -328,9 +328,17 @@ export function streamSettings(draft, render, { node, field, choose, control, bu
     });
   }
   modes.append(...tabs);
+  const direct=node('input');
+  direct.type='checkbox';
+  direct.checked=profile.directAVC;
+  direct.onchange=()=>{profile.directAVC=direct.checked;};
+  const directLabel=node('label','checkbox');
+  directLabel.append(direct,kText('Сначала использовать GPU H.264 без промежуточного VP8'));
   broadcastPanel.append(
     section('network', kText('Подключение'), columns(field(kText('Площадка'), display), field(kText('Сервер'), server)), customField, ...twitchFields, manualKey, line, ...(twitch ? [twitch.panel] : [])),
     section('video', kText('Кодирование'),
+    directLabel,
+    note(kText('Видеокарту выбирает система. При недоступности ускорения КАДР применит метод ниже. Для точного выбора кодировщика снимите флажок.')),
     columns(field(kText('Метод обработки'), choose(Object.entries(streamEncoders), profile.encoder, value => { profile.encoder = value; })),
       field(kText('Скорость кодирования'), choose(Object.entries(streamPresets), profile.preset, value => { profile.preset = value; }))),
     columns(field(kText('Разрешение эфира'), size),

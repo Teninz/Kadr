@@ -3,6 +3,29 @@ import { sourceCommands } from './plugin-commands.js';
 import { releaseAudioFilters, updateAudioFilters } from './obs-filter-runtime.js';
 const audioTypes = new Set(['microphone', 'system']);
 const displayTypes = new Set(['display', 'game', 'system']);
+const gameFrames = new Map();
+function countGameFrame(resource) {
+  const now=performance.now();
+  resource.lastGameFrame=now;
+  resource.rateStart??=now;
+  resource.frameCount=(resource.frameCount??0)+1;
+  if (now-resource.rateStart>=1000) {
+    resource.gameFps=resource.frameCount*1000/(now-resource.rateStart);
+    resource.frameCount=0;
+    resource.rateStart=now;
+  }
+}
+if (globalThis.window) window.addEventListener('pagehide',()=>{
+  for (const receive of gameFrames.values()) receive(null);
+  gameFrames.clear();
+});
+if (globalThis.window) window.addEventListener('message', event => {
+  if (event.source!==window || event.origin!==location.origin || event.data?.type!=='kadr:game-frame') return;
+  const {handle,frame}=event.data;
+  const receive=gameFrames.get(handle);
+  if (receive) receive(frame);
+  else frame.close();
+});
 
 function openAssets() {
   return new Promise((resolve, reject) => {
@@ -126,6 +149,9 @@ export class MediaSources {
         let timer;
         resource.cleanup = () => {
           closed = true;
+          gameFrames.delete(handle);
+          resource.texture?.close();
+          resource.texture=null;
           clearTimeout(timer);
           if (native) desktop.closeObsSource(handle);
           else desktop.closeWidget(handle);
@@ -134,7 +160,13 @@ export class MediaSources {
           if (!source.gameTarget) throw Error(kText('Выберите запущенную игру в свойствах источника.'));
           if (!preview && !(await desktop.directGames()).some(x => x.id === source.gameTarget))
             throw Error(kText('Игра не найдена. Откройте её и выберите окно в свойствах источника.'));
-          await desktop.openObsSource(handle,{plugin:'builtin-game',source:'game_capture',sourceId:source.id,name:source.name,
+          if (desktop.gameTextures) gameFrames.set(handle,frame=>{
+            resource.texture?.close();
+            resource.texture=resource.element=frame;
+            if (!frame) return;
+            countGameFrame(resource);
+          });
+          await desktop.openObsSource(handle,{plugin:'builtin-game',source:'game_capture',textures:desktop.gameTextures,sourceId:source.id,name:source.name,
             settings:JSON.stringify({window:source.gameTarget,capture_cursor:source.gameCursor !== false}),width:1920,height:1080});
         } else if (native) {
           resource.obsInput = command => desktop.obsInput(handle, command);
@@ -170,7 +202,10 @@ export class MediaSources {
               }
               return;
             }
-            if (!closed && game && frame?.events?.some(event => event.kind === 'waiting')) resource.element = null;
+            if (!closed && game && frame?.events?.some(event => event.kind === 'waiting')) {
+              resource.texture?.close();
+              resource.texture=resource.element=null;
+            }
             if (!closed && !game) for (const event of frame?.events ?? []) this.onObsEvent?.(source.id, event);
             if (frame?.png && !closed) {
               const image = new Image();
@@ -178,12 +213,19 @@ export class MediaSources {
               try {
                 image.src = url;
                 await image.decode();
-                if (!closed) resource.element = image;
+                if (!closed) {
+                  if (game) {
+                    resource.texture?.close();
+                    resource.texture=null;
+                    countGameFrame(resource);
+                  }
+                  resource.element = image;
+                }
                 revision = frame.revision;
               } finally { URL.revokeObjectURL(url); }
             }
           } catch {}
-          if (!closed) timer = setTimeout(poll, game ? 10 : native ? 60 : 80);
+          if (!closed) timer = setTimeout(poll, game ? (resource.texture ? 150 : 10) : native ? 60 : 80);
         };
         void poll();
       }

@@ -1,5 +1,12 @@
 // Russian source text → English, Japanese, Simplified Chinese, Spanish.
 export const translations = {
+  "Предпросмотр временно до {0} FPS": ["Preview temporarily limited to {0} FPS","プレビューを一時的に {0} FPS に制限","预览暂时限制为 {0} FPS","Vista previa limitada temporalmente a {0} FPS"],
+  "· просмотр {0}": ["· Preview {0}","· プレビュー {0}","· 预览 {0}","· Vista previa {0}"],
+  "Сначала использовать GPU H.264 без промежуточного VP8": ["Prefer GPU H.264 without intermediate VP8","中間 VP8 なしの GPU H.264 を優先","优先使用 GPU H.264，跳过 VP8","Priorizar GPU H.264 sin VP8 intermedio"],
+  "Видеокарту выбирает система. При недоступности ускорения КАДР применит метод ниже. Для точного выбора кодировщика снимите флажок.": ["The system selects the GPU. The method below is the fallback. Clear this option to force a specific encoder.","GPU はシステムが選択します。利用できない場合は下の方式に切り替わります。エンコーダーを指定するにはオフにします。","系统会选择显卡。加速不可用时使用下方的方式。要指定编码器，请取消勾选。","El sistema elige la GPU. Si falla la aceleración se usa el método inferior. Desmarca esta opción para forzar un codificador."],
+  "Источник": ["Source","ソース","来源","Fuente"],
+  "Запись · {0} из {1} FPS": ["Recording · {0} of {1} FPS","録画 · {0} / {1} FPS","录制 · {0} / {1} FPS","Grabación · {0} de {1} FPS"],
+  "Для 144 FPS выберите «GPU · H.264 с холста» в разделе «Вывод». При записи от 120 FPS предпросмотр ограничен 30 FPS. Частота источников видна при наведении на FPS.": ["For 144 FPS, select GPU · H.264 from canvas under Output. At 120 FPS or higher, preview is limited to 30 FPS. Hover over FPS to see input rates.","144 FPS では「出力」で「GPU · キャンバスから H.264」を選択します。120 FPS 以上で録画するとプレビューは 30 FPS までになります。FPS にカーソルを合わせると入力レートを確認できます。","要录制 144 FPS，请在输出中选择 GPU · 画布直出 H.264。录制帧率达到 120 FPS 时，预览限制为 30 FPS。将鼠标悬停在 FPS 上可查看输入帧率。","Para 144 FPS, elige GPU · H.264 desde el lienzo en Salida. A partir de 120 FPS la vista previa se limita a 30 FPS. Pasa el cursor sobre FPS para ver las tasas de entrada."],
   "Менеджер плагинов": ["Plugin manager","プラグイン管理","插件管理器","Gestor de plugins"],
   "Панели Qt": ["Qt panels","Qt パネル","Qt 面板","Paneles Qt"],
   "Встроить в КАДР": ["Dock in KADR","KADR に固定","嵌入 KADR","Acoplar en KADR"],

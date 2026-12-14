@@ -2,6 +2,35 @@
 // change on the next timer callback even if its DOM node is still the same.
 export let batch = null;
 
+// resolveOutput only overrides geometry, visibility and editing metadata.
+// Filters, assets and live resources belong to the same scene source ID.
+function sameLayer(a,b) {
+  if (!a.id || a.id!==b.id || a.type!==b.type) return false;
+  for (const key of ['x','y','w','h','stretch','rotation','flipX','flipY']) if (a[key]!==b[key]) return false;
+  return ['left','right','top','bottom'].every(side=>(a.crop?.[side]??0)===(b.crop?.[side]??0));
+}
+
+// Only reuse a clean layer stack at the bottom, within the current tick.
+export function layeredSurface(scene,item,sources,canvas,paint,extend) {
+  if (!batch || item.recordDrawings) {paint();return canvas;}
+  const layers=sources.filter(s=>s.visible && !['microphone','system','application'].includes(s.type));
+  const entries=batch.compositions??=[];
+  let base;
+  for(const entry of entries) {
+    if(entry.scene!==scene || entry.background!==item.background ||
+        entry.canvas.width!==canvas.width || entry.canvas.height!==canvas.height ||
+        !entry.layers.length || entry.layers.length>layers.length)continue;
+    const offset=layers.length-entry.layers.length;
+    if(!entry.layers.every((layer,i)=>sameLayer(layer,layers[i+offset])))continue;
+    if(!offset)return entry.canvas;
+    if(!base || entry.layers.length>base.layers.length)base=entry;
+  }
+  if(base)extend(base.canvas,layers.slice(0,layers.length-base.layers.length));
+  else paint();
+  entries.push({scene,background:item.background,layers,canvas});
+  return canvas;
+}
+
 // GPU encoders consume a snapshot synchronously. A clean program canvas can
 // serve several files in this batch. Never reuse a canvas with annotations,
 // a layer selection, a different background or another output resolution.

@@ -1,4 +1,17 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, sharedTexture } = require('electron');
+
+if (sharedTexture?.setSharedTextureReceiver) {
+  sharedTexture.setSharedTextureReceiver(async ({importedSharedTexture: texture}, handle) => {
+    let frame;
+    try {
+      frame=texture.getVideoFrame();
+      window.postMessage({type:'kadr:game-frame',handle,frame},location.origin,[frame]);
+    } finally {
+      frame?.close();
+      texture.release();
+    }
+  });
+}
 
 window.addEventListener('message', event => {
   if (event.source === window && event.origin === location.origin && event.data?.type === 'kadr:video-port' &&
@@ -8,6 +21,7 @@ window.addEventListener('message', event => {
 });
 
 contextBridge.exposeInMainWorld('kadrDesktop', {
+  gameTextures: Boolean(sharedTexture?.setSharedTextureReceiver),
   pluginPanel: (id,view,show,bounds) => ipcRenderer.send('kadr:pad',id,view,show,bounds),
   onPluginPanel: callback => { ipcRenderer.on('kadr:pad-event',(_, ...args)=>callback(...args)); },
   onVisibility(callback) {

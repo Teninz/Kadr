@@ -37,8 +37,8 @@ export function videoLayers(sources,resources,width,height) {
     const solid=s.type==='color';
     if(solid && !hex.test(s.color))return null;
     const node=solid ? null : resources.get(s.id)?.element;
-    const w=solid ? 1 : node?.videoWidth || node?.naturalWidth || node?.width;
-    const h=solid ? 1 : node?.videoHeight || node?.naturalHeight || node?.height;
+    const w=solid ? 1 : node?.displayWidth || node?.videoWidth || node?.naturalWidth || node?.width;
+    const h=solid ? 1 : node?.displayHeight || node?.videoHeight || node?.naturalHeight || node?.height;
     if(!w || !h || node?.readyState<2 || node?.complete===false)return null;
     if(!solid)pixels+=w*h;
     if(pixels>2*3840*2160)return null;
@@ -125,7 +125,7 @@ function device(width,height) {
         const color=node ? [1,1,1] : rgb(s.color);
         if(node && slots.has(node))bind(slots.get(node));
         else if(node){
-          const pixels=(node.videoWidth || node.naturalWidth || node.width)*(node.videoHeight || node.naturalHeight || node.height);
+          const pixels=(node.displayWidth || node.videoWidth || node.naturalWidth || node.width)*(node.displayHeight || node.videoHeight || node.naturalHeight || node.height);
           if(state.pixels+pixels>2*3840*2160){
             // Separate canvases may reference unrelated sources. Release
             // the previous set before exceeding the shared texture budget.
@@ -136,7 +136,7 @@ function device(width,height) {
           state.pixels+=pixels;
           const index=slots.size+1;
           bind(index);
-          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,node);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,batch?.live?.get(node) ?? node);
           slots.set(node,index);
         }
         gl.uniform1i(u.solid,node?0:1);

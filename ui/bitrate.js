@@ -44,7 +44,7 @@ export function bitratePlan(video, recording, trackCounts, canvases) {
     notices.push({ level: 'load', text: kText('Ручной битрейт значительно выше ориентира. Если система не успевает кодировать и писать данные, видео может пропускать кадры.') });
   }
   if (video.fps > 120) {
-    notices.push({ level: 'load', text: kFmt`${video.fps} FPS — цель. Фактическая частота записи зависит от частоты источника, браузера, кодировщика и нагрузки.` });
+    notices.push({ level: 'info', text: kFmt`${video.fps} FPS — цель. Фактическая частота записи зависит от частоты источника, браузера, кодировщика и нагрузки.` });
   }
   if (total >= 65000 || (counts.length >= 4 && pixelsPerSecond >= 100_000_000)) {
     notices.push({ level: 'load', text: kText('Одновременные выходы создают высокую нагрузку. На длинной записи следите за фактическим FPS и предупреждениями.') });

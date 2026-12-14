@@ -60,6 +60,7 @@ export function readStreamProfile(provider, raw) {
     server,
     address: platform.manual ? streamAddress(raw?.address) : '',
     encoder: Object.hasOwn(streamEncoders, raw?.encoder) ? raw.encoder : 'auto',
+    directAVC: typeof raw?.directAVC==='boolean' ? raw.directAVC : !raw?.encoder || raw.encoder==='auto',
     preset: Object.hasOwn(streamPresets, raw?.preset) ? raw.preset : 'fast',
     width: resolution[0], height: resolution[1],
     fps: streamFrameRates.includes(raw?.fps) ? raw.fps : 30,

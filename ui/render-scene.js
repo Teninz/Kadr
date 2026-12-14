@@ -13,8 +13,8 @@ const noCrop = { left: 0, top: 0, right: 0, bottom: 0 };
 
 function mediaBounds(node, crop) {
   const isCanvas = node?.tagName === 'CANVAS';
-  const width = node?.videoWidth || node?.naturalWidth || (isCanvas ? node.width : 0);
-  const height = node?.videoHeight || node?.naturalHeight || (isCanvas ? node.height : 0);
+  const width = node?.displayWidth || node?.videoWidth || node?.naturalWidth || (isCanvas ? node.width : 0);
+  const height = node?.displayHeight || node?.videoHeight || node?.naturalHeight || (isCanvas ? node.height : 0);
   if (!width || !height) return null;
   return { x: crop.left * width, y: crop.top * height,
     width: width * (1 - crop.left - crop.right), height: height * (1 - crop.top - crop.bottom) };
@@ -25,9 +25,10 @@ export function mediaAspect(source, node) {
   return bounds ? bounds.width / bounds.height : undefined;
 }
 
-export function renderScene(context, scene, resources, background, chatOverlay) {
+export function renderScene(context, scene, resources, background, chatOverlay, base) {
   const canvas = context.canvas;
-  if (background) {
+  if (base) context.drawImage(base,0,0);
+  else if (background) {
     context.fillStyle = background;
     context.fillRect(0, 0, canvas.width, canvas.height);
   } else context.clearRect(0, 0, canvas.width, canvas.height);
@@ -75,7 +76,7 @@ export function renderScene(context, scene, resources, background, chatOverlay) 
         const scale = Math.min(width / bounds.width, height / bounds.height);
         const outWidth = source.stretch ? width : scale * bounds.width;
         const outHeight = source.stretch ? height : scale * bounds.height;
-        context.drawImage(source.key ? applyColorKey(node, source) : node, bounds.x, bounds.y, bounds.width, bounds.height,
+        context.drawImage(source.key ? applyColorKey(node, source) : (batch?.live?.get(node) ?? node), bounds.x, bounds.y, bounds.width, bounds.height,
           (width - outWidth) / 2, (height - outHeight) / 2, outWidth, outHeight);
       }
     }
@@ -84,4 +85,5 @@ export function renderScene(context, scene, resources, background, chatOverlay) 
 }
 import { applyColorKey } from './video-key.js';
 import { filteredFrame } from './obs-filter-runtime.js';
+import { batch } from './render-batch.js';
 

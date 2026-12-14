@@ -78,4 +78,19 @@ test('stage change shares a matching encoder while delayed packets stay with the
   await b.stop();
   assert.equal(b.frames,1);
   assert.equal(machines[0].state,'closed');
+  // The backend accepts only up to 120 for rate control. Encoded packets
+  // and the finished segment must still follow the requested 144 Hz clock.
+  VideoEncoder.isConfigSupported = cfg=>({supported:cfg.framerate<=120});
+  const [fast]=await prepareGpuGroup({...settings,fps:144},[profile]);
+  assert.equal(fast.config.framerate,120);
+  assert.equal(fast.config.codec,'avc1.640034');
+  fast.start();
+  const start=performance.now(), frame={};
+  for(let i=0;i<144;i++) fast.capture({inputFrame:()=>frame},start+i*1000/144);
+  await fast.stop();
+  assert.equal(fast.frames,144);
+  assert.equal(fast.repeated,143);
+  assert.ok(Math.abs(fast.durationMs-1000)<.001);
+  VideoEncoder.isConfigSupported = ()=>({supported:false});
+  await assert.rejects(prepareGpuGroup({...settings,fps:144},[profile]),/GPU H.264/);
 });

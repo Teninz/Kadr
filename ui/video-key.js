@@ -61,8 +61,8 @@ function createFilter() {
 
 export function applyColorKey(node, source) {
   try {
-    const width = node.videoWidth || node.naturalWidth || node.width;
-    const height = node.videoHeight || node.naturalHeight || node.height;
+    const width = node.displayWidth || node.videoWidth || node.naturalWidth || node.width;
+    const height = node.displayHeight || node.videoHeight || node.naturalHeight || node.height;
     const rgb = /^#[0-9a-f]{6}$/i.test(source.keyColor) ? source.keyColor : '#00ff00';
     const tolerance=source.keyTolerance ?? .15, smooth=source.keySmoothness ?? .10, spill=source.keySpill ?? .55;
     const cache=batch?.keys;

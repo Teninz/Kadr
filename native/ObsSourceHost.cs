@@ -173,7 +173,7 @@ static partial class ObsSourceHost
                             if (properties != IntPtr.Zero) obs_properties_destroy(properties);
                         }
                     }
-                    else Capture(pipe, args[7], width, height, frontend, args[6] == "game_capture");
+                    else Capture(pipe, args[7], width, height, frontend, args[6] == "game_capture", args.Length>11 ? int.Parse(args[11]) : 0);
                 }
             }
             finally { obs_shutdown(); }
@@ -214,7 +214,7 @@ static partial class ObsSourceHost
         }
     }
 
-    static void Capture(Stream pipe, string settings, int width, int height, bool frontend, bool game)
+    static void Capture(Stream pipe, string settings, int width, int height, bool frontend, bool game, int owner)
     {
         var data = obs_data_create_from_json(Utf8(File.ReadAllText(settings)));
         if (data == IntPtr.Zero) throw new InvalidOperationException("Invalid OBS source settings.");
@@ -236,14 +236,17 @@ static partial class ObsSourceHost
             finally { stop.Set(); }
         }) { IsBackground = true }.Start();
         IntPtr render = IntPtr.Zero, stage = IntPtr.Zero;
+        GameTextures textures=null;
+        if (game && owner>0) try { textures=new GameTextures(owner); } catch (Exception) {}
+        bool showing=false;
         try
         {
             obs_enter_graphics();
             try
             {
                 render = gs_texrender_create(Bgra, 0);
-                stage = gs_stagesurface_create((uint)width, (uint)height, Bgra);
-                if (render == IntPtr.Zero || stage == IntPtr.Zero) throw new InvalidOperationException("Could not allocate the OBS frame.");
+                // Allocate a CPU staging surface only if we actually need readback.
+                if (render == IntPtr.Zero) throw new InvalidOperationException("Could not allocate the OBS frame.");
             }
             finally { obs_leave_graphics(); }
             var jpeg = game ? Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.FormatID == ImageFormat.Jpeg.Guid) : null;
@@ -267,7 +270,15 @@ static partial class ObsSourceHost
                             if (kadr_take_properties_request()) PublishObject(pipe, new { kind = "showProperties" });
                         }
                         string command;
-                        while (commands.TryDequeue(out command)) ExecuteCommand(pipe, source, command, frontend);
+                        while (commands.TryDequeue(out command)) {
+                            if (game && command.StartsWith("released:")) {
+                                long token;
+                                if (textures!=null && long.TryParse(command.Substring(9),out token)) textures.Release(token);
+                            } else if (game && command=="fallback") {
+                                if (textures!=null) textures.Dispose();
+                                textures=null;
+                            } else ExecuteCommand(pipe, source, command, frontend);
+                        }
                         if (start >= checkAfter)
                         {
                             checkAfter = start + 350;
@@ -280,7 +291,8 @@ static partial class ObsSourceHost
                         }
                         if (game && (obs_source_get_width(source) == 0 || obs_source_get_height(source) == 0))
                         {
-                            if (bitmap != null) PublishObject(pipe, new { kind = "waiting" });
+                            if (showing) PublishObject(pipe, new { kind = "waiting" });
+                            showing=false;
                             stop.WaitOne(120);
                             continue;
                         }
@@ -291,6 +303,20 @@ static partial class ObsSourceHost
                         {
                             frameWidth = Math.Min(frameWidth, Math.Max(2, (int)obs_source_get_width(source)));
                             frameHeight = Math.Min(frameHeight, Math.Max(2, (int)obs_source_get_height(source)));
+                        }
+                        showing=true;
+                        if (textures!=null) {
+                            obs_enter_graphics();
+                            try { textures.CaptureFrame(pipe,source,render,frameWidth,frameHeight); }
+                            catch (Exception ex) {
+                                Console.Error.WriteLine("D3D11: "+ex.Message);
+                                textures.Dispose(); textures=null;
+                            }
+                            finally {obs_leave_graphics();}
+                            if (textures!=null) {
+                                textures.Pace();
+                                continue;
+                            }
                         }
                         if (bitmap == null || bitmap.Width != frameWidth || bitmap.Height != frameHeight)
                         {
@@ -326,6 +352,7 @@ static partial class ObsSourceHost
             try
             {
                 if (stage != IntPtr.Zero) gs_stagesurface_destroy(stage);
+                if (textures!=null) textures.Dispose();
                 if (render != IntPtr.Zero) gs_texrender_destroy(render);
             }
             finally { obs_leave_graphics(); }
@@ -335,12 +362,8 @@ static partial class ObsSourceHost
         }
     }
 
-    static bool RenderFrame(IntPtr source, IntPtr render, IntPtr stage, Bitmap bitmap, byte[] row)
+    static bool DrawSource(IntPtr source, IntPtr render, uint width, uint height)
     {
-        uint width = (uint)bitmap.Width, height = (uint)bitmap.Height;
-        obs_enter_graphics();
-        try
-        {
             gs_texrender_reset(render);
             if (!gs_texrender_begin(render, width, height)) return false;
             try
@@ -352,6 +375,15 @@ static partial class ObsSourceHost
                 obs_source_video_render(source);
             }
             finally { gs_texrender_end(render); }
+            return true;
+    }
+
+    static bool RenderFrame(IntPtr source, IntPtr render, IntPtr stage, Bitmap bitmap, byte[] row)
+    {
+        obs_enter_graphics();
+        try
+        {
+            if (!DrawSource(source,render,(uint)bitmap.Width,(uint)bitmap.Height)) return false;
             gs_stage_texture(stage, gs_texrender_get_texture(render));
             IntPtr pixels;
             uint stride;

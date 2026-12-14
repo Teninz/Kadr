@@ -36,8 +36,8 @@ export function filteredFrame(source,node,paint) {
   if (!chain.length) return node;
   const generated = ['color','text'].includes(source.type);
   if (!generated && (!node || (node.tagName==='VIDEO' && node.readyState<2))) return null;
-  const width=generated ? Math.max(2,Math.round(source.w*1920)) : node.videoWidth || node.naturalWidth || node.width;
-  const height=generated ? Math.max(2,Math.round(source.h*1080)) : node.videoHeight || node.naturalHeight || node.height;
+  const width=generated ? Math.max(2,Math.round(source.w*1920)) : node.displayWidth || node.videoWidth || node.naturalWidth || node.width;
+  const height=generated ? Math.max(2,Math.round(source.h*1080)) : node.displayHeight || node.videoHeight || node.naturalHeight || node.height;
   if (!width || !height) return null;
   const scale=Math.min(1,1920/width,1920/height,Math.sqrt(1920*1080/(width*height)));
   const w=Math.max(1,Math.floor(width*scale)),h=Math.max(1,Math.floor(height*scale));

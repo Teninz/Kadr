@@ -81,6 +81,8 @@ export function captureIndex(position, next, fps, lateTicks) {
 export class GpuRecorder extends EventTarget {
   state='inactive';
   frames=0;
+  #previous;
+  repeated=0;
   renderer='';
   dropped=0;
   #encoder;
@@ -113,6 +115,16 @@ export class GpuRecorder extends EventTarget {
   }
 
   async prepare(pool) {
+    // Some hardware backends cap the encoder's rate-control hint at 120.
+    // Preserve the actual frame clock, AVC level and Matroska time base.
+    let supported = globalThis.VideoEncoder && (await VideoEncoder.isConfigSupported(this.config)).supported;
+    if (!supported && globalThis.VideoEncoder && this.config.framerate > 120) {
+      const hint = {...this.config, framerate:120};
+      supported = (await VideoEncoder.isConfigSupported(hint)).supported;
+      if (supported) this.config = hint;
+    }
+    if (!supported)
+      throw Error(kText('GPU H.264 недоступен для этого режима. Выберите другой кодировщик или уменьшите FPS.'));
     // At a stage boundary the last packets of the old file can arrive
     // after the next keyframe was submitted. Route by timestamp range.
     const match=pool.findIndex(rec=>rec.#session && !rec.#error &&
@@ -126,8 +138,6 @@ export class GpuRecorder extends EventTarget {
       this.#priming=false;
       return;
     }
-    if(!globalThis.VideoEncoder || !(await VideoEncoder.isConfigSupported(this.config)).supported)
-      throw Error(kText('GPU H.264 недоступен для этого режима. Выберите другой кодировщик или уменьшите FPS.'));
     const session=this.#session={owners:new Set([this]),last:0};
     this.#encoder=new VideoEncoder({
       output:(chunk,meta)=>{
@@ -195,6 +205,7 @@ export class GpuRecorder extends EventTarget {
     this.#since=performance.now();
   }
   pause() {
+    this.#previous=undefined;
     this.#elapsed+=performance.now()-this.#since;
     this.state='paused';
   }
@@ -218,8 +229,16 @@ export class GpuRecorder extends EventTarget {
       this.#base ??= this.#session.last+Math.round(1e6/fps);
       const timestamp=Math.round(index*1e6/fps);
       const timing={timestamp:this.#base+timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp};
-      let frame=plan.gpuFrame?.(timing);
-      if(frame)this.renderer='Direct3D 11 · ANGLE';
+      const input=plan.inputFrame?.();
+      let frame;
+      if(input) {
+        try {frame=new VideoFrame(input,{...timing,alpha:'discard'});}
+        catch { /* Fall back to composition if the device frame cannot be wrapped. */ }
+        if(frame && input===this.#previous)this.repeated++;
+      }
+      this.#previous=frame ? input : undefined;
+      if(frame)this.renderer='VideoFrame → GPU';
+      else if((frame=plan.gpuFrame?.(timing)))this.renderer='Direct3D 11 · ANGLE';
       else {
         this.renderer=plan.compositor?.unavailable ? kText('Canvas 2D · Direct3D 11 недоступен') : 'Canvas 2D';
         let surface = plan.canvas;
@@ -227,7 +246,7 @@ export class GpuRecorder extends EventTarget {
         else plan.render?.();
         frame=new VideoFrame(surface,timing);
       }
-      const keyFrame=index-this.#key>=fps*2;
+      const keyFrame=index-this.#key>=fps*(this.settings.keyframe ?? 2);
       try {this.#encoder.encode(frame,{keyFrame});} finally {frame.close();}
       this.#session.last=this.#end=this.#base+timestamp;
       this.#submitted++;
@@ -263,6 +282,7 @@ export class GpuRecorder extends EventTarget {
     }
   }
   close() {
+    this.#previous=undefined;
     if(!this.#session)return;
     this.#session.owners.delete(this);
     if(!this.#session.owners.size && this.#encoder && this.#encoder.state!=='closed')this.#encoder.close();
@@ -273,11 +293,12 @@ export class GpuRecorder extends EventTarget {
 // Keep all sessions open together during preflight, including mixed profiles.
 export async function prepareGpuGroup(settings,outputs,pool=[]) {
   const group=outputs.map(o=>o.encoder===gpuId ? new GpuRecorder(settings,o.rateControl) : null);
-  const checks=await Promise.allSettled(group.map(rec=>rec?.prepare(pool)));
-  const failure=checks.find(check=>check.status==='rejected');
-  if(failure) {
+  try {
+    // Let the active stream submit frames between driver initializations.
+    for (const recorder of group) if (recorder) await recorder.prepare(pool);
+  } catch (error) {
     group.forEach(rec=>rec?.close());
-    throw Error(kText('Проверка GPU H.264. ')+failure.reason.message+kText(' Проверьте число одновременных записей.'));
+    throw Error(kText('Проверка GPU H.264. ')+error.message+kText(' Проверьте число одновременных записей.'));
   }
   return group;
 }

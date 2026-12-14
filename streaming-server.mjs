@@ -47,6 +47,17 @@ function streamOutputArgs(profile, encoder, audio, vod = false) {
 }
 
 export function liveArgs(profile, encoder, vod) {
+  if (encoder==='gpu_h264') {
+    // The AVC stream already carries capture PTS and keyframes. Do not
+    // resample it to a fake constant frame rate, decode or encode it again.
+    const audio=pipe=>['-thread_queue_size','256','-f','webm','-probesize','32k','-analyzeduration','150000','-i',pipe];
+    return ['-hide_banner','-loglevel','warning','-nostats','-nostdin','-stats_period','0.5','-progress','pipe:1',
+      '-thread_queue_size','256','-f','matroska','-probesize','64k','-analyzeduration','350000','-i','pipe:0',
+      ...audio('pipe:3'),...(vod?audio('pipe:4'):[]),
+      '-map','0:v:0','-map','1:a:0',...(vod?['-map','2:a:0']:[]),'-c:v','copy',
+      '-af','aresample=async=1000:first_pts=0','-c:a','aac','-b:a',profile.audioRate+'k',
+      '-ar',String(profile.sampleRate),'-ac','2','-f','flv','-flvflags','no_duration_filesize','-rw_timeout','8000000'];
+  }
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', '-stats_period', '0.5', '-progress', 'pipe:1',
     '-thread_queue_size', '256', '-f', 'webm', '-probesize', '64k', '-analyzeduration', '350000', '-i', 'pipe:0',
     ...(vod ? ['-thread_queue_size', '256', '-f', 'webm', '-probesize', '32k', '-analyzeduration', '150000', '-i', 'pipe:3'] : []),
@@ -301,20 +312,20 @@ export function createStreamingService(vault, twitch) {
       const { profile, address, scope } = endpoint(data);
       if (!address) throw new StreamError('Укажите адрес сервера RTMP или RTMPS.');
       const key = await savedKey(profile, scope);
-      const encoder = await chooseEncoder(path, profile);
+      const direct=data.directAVC===true && profile.directAVC;
+      const encoder = direct ? 'gpu_h264' : await chooseEncoder(path, profile);
       if (closed) throw new StreamError('Приложение закрывается.', 409);
       const vod = data.provider === 'twitch' && data.vod === true;
       const args = liveArgs(profile, encoder, vod);
       if (address.startsWith('rtmps:')) args.push('-tls_verify', '1');
-      const child = spawn(path, [...args, `${address}/${key}`], { windowsHide: true, stdio: Array(vod ? 4 : 3).fill('pipe') });
+      const child = spawn(path, [...args, `${address}/${key}`], { windowsHide: true, stdio: Array(3+Number(vod)+Number(direct)).fill('pipe') });
       const session = { id: randomUUID(), child, encoder, phase: profile.delay ? 'buffering' : 'connecting', sequence: 0, busy: false,
         bufferUntil: Date.now() + profile.delay * 1000,
         error: '', frames: 0, outMs: 0, kbps: null, speed: null, lastFrameAt: Date.now() };
       current = session;
-      if (vod) {
-        session.vod = { sequence: 0, busy: false };
-        child.stdio[3].on('error', () => {});
-      }
+      if (direct) session.audio = { sequence:0, busy:false, pipe:child.stdio[3] };
+      if (vod) session.vod = { sequence:0, busy:false, pipe:child.stdio[direct ? 4 : 3] };
+      for (const pipe of child.stdio.slice(3)) pipe.on('error',()=>{});
       let stderr = '';
       let lastMeasurement;
       const lines = observeProgress(child.stdout, stats => {
@@ -366,11 +377,11 @@ export function createStreamingService(vault, twitch) {
     status(id);
     const session = current;
     if (session.ended || session.stopping) throw new StreamError(session.error || 'Эфир завершён.', 409);
-    const lane = vod ? session.vod : session;
+    const lane = vod==='audio' ? session.audio : vod ? session.vod : session;
     if (!lane || lane.busy || sequence !== lane.sequence || !bytes.length) throw new StreamError('Нарушен порядок фрагментов эфира.', 409);
     lane.busy = true;
     try {
-      const pipe = vod ? session.child.stdio[3] : session.child.stdin;
+      const pipe = lane.pipe ?? session.child.stdin;
       await new Promise((resolve, reject) => pipe.write(bytes, error => error ? reject(error) : resolve()));
       lane.sequence++;
     } catch { throw new StreamError(session.error || 'Обработчик перестал принимать данные.', 502); }
@@ -387,7 +398,8 @@ export function createStreamingService(vault, twitch) {
       if (abort) session.child.kill();
       else {
         session.child.stdin.end();
-        if (session.vod) session.child.stdio[3].end();
+        session.vod?.pipe.end();
+        session.audio?.pipe.end();
       }
     }
     await Promise.race([session.done, wait(4500, null, { ref: false })]);

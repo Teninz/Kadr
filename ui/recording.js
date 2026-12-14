@@ -3,6 +3,7 @@ import { formats } from './recording-config.js';
 import { encodingLabel } from './record-encoders.js';
 import { GpuRecorder, prepareGpuGroup } from './gpu-recording.js';
 import { renderBatch } from './render-batch.js';
+import { RecordingInputs } from './fast-input.js';
 
 let configuration;
 export function engineConfig() {
@@ -241,6 +242,12 @@ export class Recorder {
   #frameSince = 0;
   #frames = 0;
   actualFps = null;
+  loopFps = null;
+
+  inputRates() {
+    return this.#current?.inputs?.rates(performance.now()) ?? [];
+  }
+  get targetFps(){return this.#current?.targetFps ?? 0;}
 
   constructor(onChange) {
     this.onChange = onChange;
@@ -253,8 +260,8 @@ export class Recorder {
   }
 
   encoders() {
-    return (this.#current?.outputs ?? []).map(({plan,streams:[video],gpu}) => {
-      if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),renderer:gpu.renderer,frames:gpu.frames,dropped:gpu.dropped};
+    return (this.#current?.outputs ?? []).map(({plan,streams:[video],gpu,rate}) => {
+      if (gpu) return {name:plan.name,label:encodingLabel(plan.encoding),renderer:gpu.renderer,frames:gpu.frames,dropped:gpu.dropped,repeated:gpu.repeated,rate};
       const label = video.codec === 'raw' ? encodingLabel(plan.encoding) +
         (video.encoded ? '' : kText(' · запуск…')) : video.codec === 'h264' ? 'Chromium · H.264' : 'Chromium · VP8 → x264';
       return {name:plan.name,label,repeated:video.repeated || 0};
@@ -310,7 +317,9 @@ export class Recorder {
     let result;
     try { result = await recordingApi(`runs/${this.#run.id}/segments`, { json:data }); }
     catch(error) { gpu.forEach(rec=>rec?.close()); throw error; }
-    const segment = { ...result, details, outputs: [], started: [], since: null, elapsed: 0 };
+    const segment = { ...result, details, outputs: [], started: [], since: null, elapsed: 0,targetFps:settings.fps };
+    if (settings.fps>60 || (settings.fps===60 && gpu.filter(Boolean).length>1))
+      segment.inputs = new RecordingInputs(media.resources,settings.fps);
     const onError = error => {
       segment.error ??= error.message;
       if (segment === this.#current) this.stop();
@@ -386,6 +395,7 @@ export class Recorder {
   }
 
   async #drain(segment) {
+    segment.inputs?.close();
     for (const stream of segment.started) if (stream.recorder.state !== 'inactive') stream.recorder.stop();
     for (const compositor of new Set(segment.outputs.map(output=>output.plan.compositor))) compositor?.close();
     try { await Promise.all(segment.started.map(stream => stream.done)); }
@@ -414,7 +424,7 @@ export class Recorder {
           activeMs: segment.elapsed,
           longestGap: segment.longestGap,
           streams: segment.outputs.map(output => output.streams.map(({ offset, codec }) => ({ offset, codec }))),
-          gpuStats: segment.outputs.map(({gpu}) => gpu && ({frames:gpu.frames,dropped:gpu.dropped,durationMs:gpu.durationMs})),
+          gpuStats: segment.outputs.map(({gpu}) => gpu && ({frames:gpu.frames,dropped:gpu.dropped,repeated:gpu.repeated,durationMs:gpu.durationMs})),
         } });
         this.#results.push(...result.results);
         if (segment.error) this.#errors.push(segment.error);
@@ -428,6 +438,10 @@ export class Recorder {
     });
   }
 
+  sampleInputs(now) {
+    if (this.phase==='recording') this.#current?.inputs?.sample(this.#current.outputs,now);
+  }
+
   frame() {
     if (this.phase !== 'recording') return;
     const now = performance.now();
@@ -435,15 +449,32 @@ export class Recorder {
     renderBatch(() => {
       for (const output of this.#current?.outputs ?? []) output.frame(now);
     });
+    // A synchronous encoder failure may have started draining this segment.
+    if (!this.#current || this.phase !== 'recording') return;
     this.#frames++;
     if (now - this.#frameSince >= 2200) {
-      this.actualFps = this.#frames * 1000 / (now - this.#frameSince);
+      const factor = 1000 / (now - this.#frameSince);
+      this.loopFps = this.#frames * factor;
+      // Report the slowest output. A timer tick need not yield an AVC packet.
+      this.actualFps = Math.min(...this.#current.outputs.map(output => {
+        if (!output.gpu) return this.loopFps;
+        const frames = output.gpu.frames;
+        const rate = (frames - output.lastFrames) * factor;
+        output.rate=rate;
+        output.lastFrames = frames;
+        return rate;
+      }));
       this.#frames = 0;
       this.#frameSince = now;
     }
   }
 
   #resetCadence() {
+    for (const output of this.#current?.outputs ?? []) {
+      output.lastFrames = output.gpu?.frames;
+      output.rate=null;
+    }
+    this.loopFps = null;
     this.actualFps = null;
     this.#frames = 0;
     this.#frameSince = performance.now();
@@ -452,6 +483,7 @@ export class Recorder {
   togglePause() {
     if (this.switching || !this.#current) return;
     if (this.phase === 'recording') {
+      this.#current.inputs?.close();
       for (const stream of this.#current.started) stream.recorder.pause();
       const now = performance.now();
       sampleCadence(this.#current, now);

@@ -65,7 +65,7 @@ try {
     'The Kadr native plugin host and frontend adapters are supplied in HostSource. See also ../ObsQt/NOTICE.txt.',
   ].join('\n'));
   await prepareQt(resources,scratch,archive);
-  const native = ['ObsSourceHost.cs', 'ObsSourceProperties.cs', 'ObsFilterHost.cs', 'ObsFrontend.c','ObsQtHost.cs','ObsQtFrontend.cpp'];
+  const native = ['ObsSourceHost.cs', 'GameTextures.cs', 'ObsSourceProperties.cs', 'ObsFilterHost.cs', 'ObsFrontend.c','ObsQtHost.cs','ObsQtFrontend.cpp'];
   const hostSource = join(runtime, 'HostSource');
   await mkdir(hostSource, { recursive: true });
   await Promise.all(native.map(file => copyFile(path(`../native/${file}`), join(hostSource, file))));

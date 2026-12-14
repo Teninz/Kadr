@@ -1,5 +1,6 @@
 import { kText } from './i18n.js';
 import { prepareStream, recordingApi } from './recording.js';
+import { GpuRecorder } from './gpu-recording.js';
 
 const mimeType = 'video/webm;codecs=vp8,opus';
 
@@ -19,16 +20,15 @@ export class Streamer {
     this.onChange();
   }
 
-  async start(settings, media, sources, render, attempt = 0, archiveSources) {
+  async start(settings, media, sources, render, attempt = 0, archiveSources, inputFrame) {
     if (this.phase !== (attempt ? 'retrying' : 'idle')) return;
     this.retry = null;
     this.attempt = attempt;
     this.setPhase('connecting');
     const profile = settings.profile;
     const job = { render, nextFrame: 0, delay: profile.delay ?? 0, attempt, profile,
-      restart: n => this.start(settings, media, sources, render, n, archiveSources) };
+      restart: n => this.start(settings, media, sources, render, n, archiveSources,inputFrame) };
     try {
-      if (!MediaRecorder.isTypeSupported(mimeType)) throw Error(kText('Захват видео и звука для эфира недоступен в этой сборке.'));
       await media.audio();
       if (this.phase === 'stopping') return this.setPhase('idle');
       const canvas = document.createElement('canvas');
@@ -36,22 +36,45 @@ export class Streamer {
       canvas.height = profile.height;
       job.context = canvas.getContext('2d', { alpha: false });
       render(job.context);
-      job.video = canvas.captureStream(0).getVideoTracks()[0];
+      if (profile.directAVC && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+        try {
+          job.gpu=new GpuRecorder(profile,'cbr');
+          await job.gpu.prepare([]);
+          job.plan={canvas,inputFrame,render:()=>job.render(job.context)};
+        } catch {
+          job.gpu?.close();
+          job.gpu=null;
+        }
+      }
+      if (!job.gpu) {
+        if (!MediaRecorder.isTypeSupported(mimeType)) throw Error(kText('Захват видео и звука для эфира недоступен в этой сборке.'));
+        job.video = canvas.captureStream(0).getVideoTracks()[0];
+      }
+      if (this.phase==='stopping') throw Error(kText('Запуск отменён.'));
       job.mix = media.recordingMix(sources);
       job.mix.update();
-      const recorder = new MediaRecorder(new MediaStream([job.video, job.mix.track]), { mimeType,
+      const recorder = job.gpu ?? new MediaRecorder(new MediaStream([job.video, job.mix.track]), { mimeType,
         videoBitsPerSecond: Math.min(35_000_000, Math.max(3_000_000, profile.bitrate * 1500)),
         audioBitsPerSecond: 192_000 });
-      const { id } = await recordingApi('live/start', { json: settings });
+      const { id } = await recordingApi('live/start', { json: {...settings,directAVC:Boolean(job.gpu)} });
       job.id = id;
       if (this.phase === 'stopping') throw Error(kText('Запуск отменён.'));
-      job.capture = prepareStream(recorder, `live/${id}`, 'vp8', error => {
+      job.capture = prepareStream(recorder, `live/${id}`, job.gpu?'h264':'vp8', error => {
         if (job === this.job && !job.stopping) void this.stop(error.message);
       }, {
         maxBuffered: job.delay ? 220 * 1024 * 1024 : 12 * 1024 * 1024, chunkSize: 2 * 1024 * 1024,
         delayMs: job.delay * 1000,
         backlogMessage: kText('Сеть или кодировщик не успевает принимать поток. Уменьшите параметры эфира.'),
       });
+      if (job.gpu) {
+        const audio = new MediaRecorder(new MediaStream([job.mix.track]), {
+          mimeType:'audio/webm;codecs=opus', audioBitsPerSecond:192000,
+        });
+        job.audio=prepareStream(audio,'live/'+id+'/audio','opus',error=>{
+          if(job===this.job && !job.stopping)void this.stop(error.message);
+        },{delayMs:job.delay*1000});
+        audio.start(320);
+      }
       if (settings.provider === 'twitch' && settings.vod === true) {
         job.archive = media.recordingMix(archiveSources);
         job.archive.update();
@@ -65,14 +88,16 @@ export class Streamer {
       }
       recorder.start(320);
       this.job = job;
+      job.nextFrame=performance.now();
       this.fps = profile.fps;
       this.setPhase(job.delay ? 'buffering' : 'connecting');
       this.poll(job);
     } catch (error) {
-      for (const stream of [job.capture, job.secondary].filter(Boolean)) {
+      for (const stream of [job.capture, job.audio, job.secondary].filter(Boolean)) {
         stream.discard();
         if (stream.recorder.state !== 'inactive') stream.recorder.stop();
       }
+      job.gpu?.close();
       job.archive?.dispose();
       if (job.id) await recordingApi(`live/${job.id}/stop`, { json: { abort: true } }).catch(() => {});
       job.video?.stop();
@@ -105,14 +130,16 @@ export class Streamer {
     return this.job && !this.job.stopping && now >= this.job.nextFrame - 1;
   }
 
-  frame(now) {
+  frame(now,input) {
     const job = this.job;
     const interval = 1000 / this.fps;
     job.nextFrame = job.nextFrame < now - interval ? now + interval : job.nextFrame + interval;
-    job.render(job.context);
+    if (job.gpu) job.gpu.capture(input ? {inputFrame:()=>input,canvas:job.context.canvas,
+      render:()=>job.context.drawImage(input,0,0)} : job.plan,now);
+    else job.render(job.context);
     job.mix.update();
     job.archive?.update();
-    job.video.requestFrame();
+    job.video?.requestFrame();
   }
 
   async poll(job) {
@@ -163,7 +190,7 @@ export class Streamer {
     clearTimeout(job.timer);
     this.setPhase('stopping');
     try {
-      const streams = [job.capture, job.secondary].filter(Boolean);
+      const streams = [job.capture, job.audio, job.secondary].filter(Boolean);
       for (const stream of streams) {
         if (failure || cancel) stream.discard();
         if (stream.recorder.state !== 'inactive') stream.recorder.stop();
@@ -185,7 +212,7 @@ export class Streamer {
       if (!cancel) failure ||= result.error;
     } catch (error) { failure ||= error.message; }
     finally {
-      job.video.stop();
+      job.video?.stop();
       job.mix.dispose();
       job.archive?.dispose();
       this.job = null;

@@ -11,6 +11,16 @@ export function loopFrequency({ visible, moving, captureRate, recording, streamR
   return Math.max(preview, recording ? captureRate : 0, streamRate);
 }
 
+// Keep the output clocks independent of how often the editor is repainted.
+// The caller holds a lower preview rate after a spike so it won't oscillate.
+export function previewBudget(capture,live,load,actual) {
+  const pressure=Math.max(load?.cpu??0,load?.gpu??0,load?.videoEncoder??0);
+  if (!capture && !live) return 60;
+  const ratio=capture && actual!=null ? actual/capture : 1;
+  if (pressure>=96 || ratio<.75) return 15;
+  return pressure>=88 || ratio<.9 || capture>=120 ? 30 : 60;
+}
+
 // Align GPU-only recording with its own segment clock. Schedule within
 // the first quarter of the encoder's acceptance window so that a late
 // Windows wakeup can still land in the intended slot. Never spin-wait.
